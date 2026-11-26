@@ -172,6 +172,12 @@ public class Main {
                 System.out.println("SMT DOPLER Dead Anomalie needed: " + duration + "ms");  //divide by 1000000 to get milliseconds
 
                 startTime = System.nanoTime();
+                checkForDeadDecisions(dopler);
+                endTime = System.nanoTime();
+                duration = (endTime - startTime) / 1000000;
+                System.out.println("SMT DOPLER Dead Decision Anomalie needed: " + duration + "ms");  //divide by 1000000 to get milliseconds
+
+                startTime = System.nanoTime();
 
                 try {
                     checkSat(builder);

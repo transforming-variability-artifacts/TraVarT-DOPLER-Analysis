@@ -2,6 +2,7 @@ package edu.kit.dopler.common;
 
 
 import edu.kit.dopler.model.Dopler;
+import edu.kit.dopler.model.IDecision;
 
 import java.io.*;
 import java.util.Scanner;
@@ -80,6 +81,7 @@ public final class SolverUtils {
 
     public static void checkForAnomalies(final Dopler dopler) {
 
+        checkForDeadDecisions(dopler);
         checkForDeadDecisionValues(dopler);
         checkForFalseOptionalDecisionValues(dopler);
 
@@ -89,6 +91,30 @@ public final class SolverUtils {
         Stream.Builder<String> builder = dopler.toSMTStream();
         checkForFalseOptionalDecisions(dopler,builder);
 
+    }
+
+    /**
+     * Reports dead decisions: decisions that are not taken in any configuration,
+     * i.e. the model is unsat once DECISION_n_TAKEN_POST is asserted to be true.
+     * Prints one line "Dead Decision: DECISION_n_TAKEN_POST (displayId)" per dead decision.
+     */
+    public static void checkForDeadDecisions(final Dopler dopler) {
+        try {
+            if (!checkSat(dopler.toSMTStream())) {
+                System.out.println("Void DM");
+                return;
+            }
+            for (final IDecision<?> decision : dopler.getDecisions()) {
+                final String taken = decision.toStringConstforSMT() + "_TAKEN_POST";
+                final Stream.Builder<String> builder = dopler.toSMTStream();
+                builder.add("(assert (= " + taken + " true))");
+                if (!checkSat(builder)) {
+                    System.out.println("Dead Decision: " + taken + " (" + decision.getDisplayId() + ")");
+                }
+            }
+        } catch (final Exception e) {
+            throw new RuntimeException("Dead decision analysis failed: no sat/unsat answer from the solver", e);
+        }
     }
 
     public static void checkForDeadDecisionValues(final Dopler dopler) {
@@ -103,6 +129,7 @@ public final class SolverUtils {
 
         final Stream<String> stream = builder.build();
         final Scanner scanner = satSolver(stream,true);
+        final java.util.Map<String, Boolean> takeable = new java.util.HashMap<>(); // dopler-eval patch
 
 
         while (true) {
@@ -118,6 +145,35 @@ public final class SolverUtils {
                 String[] newLine = line.split("\\s+");
                 scanner.nextLine();
                 builder.add("(assert (= " + newLine[2]+ " " + "false" + "))");
+                // dopler-eval patch: a value is false-optional if it must be chosen whenever its decision is taken
+                // (same semantics as the current SMT, ILP and CSP checkers); without this, any decision that may
+                // stay untaken hides its false-optional values. Values of decisions that can never be taken (dead
+                // decisions) are skipped, as the current checkers do, instead of being reported vacuously.
+                final java.util.regex.Matcher takenMatcher =
+                        java.util.regex.Pattern.compile("^END_(DECISION_\\d+)").matcher(newLine[2]);
+                if (takenMatcher.find()) {
+                    final String taken = takenMatcher.group(1) + "_TAKEN_POST";
+                    Boolean canBeTaken = takeable.get(taken);
+                    if (canBeTaken == null) {
+                        final Stream.Builder<String> takenBuilder = doplerModel.toSMTStream();
+                        takenBuilder.add("(assert (= " + taken + " true))");
+                        takenBuilder.add("(check-sat)");
+                        canBeTaken = Boolean.FALSE;
+                        final Scanner takenScanner = satSolver(takenBuilder.build(), true);
+                        while (takenScanner.hasNextLine()) {
+                            final String takenLine = takenScanner.nextLine();
+                            if (takenLine.equals("sat") || takenLine.equals("unsat")) {
+                                canBeTaken = takenLine.equals("sat");
+                                break;
+                            }
+                        }
+                        takeable.put(taken, canBeTaken);
+                    }
+                    if (!canBeTaken) {
+                        continue;
+                    }
+                    builder.add("(assert (= " + taken + " true))");
+                }
                 builder.add("(check-sat)");
                 builder.add("(get-model)");
                 final Stream<String> deadDecisionStream = builder.build();

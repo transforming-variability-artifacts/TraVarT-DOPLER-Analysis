@@ -153,7 +153,10 @@ public abstract class Decision<T> implements IDecision<T> {
 	public void toSMTStream(Stream.Builder<String> builder, Set<? super IDecision<?>> decisions) {
 		// if the visibility condition is only a LiteralExpression (true, false) then
 		// the ite should be left out because (ite true if else) is no valid syntax
-		if (getVisibilityCondition() instanceof LiteralExpression) {
+		if (getVisibilityCondition() instanceof BooleanLiteralExpression visibility && !visibility.getLiteral()) {
+			// never visible: the decision is only taken if a rule of another decision enforces it
+			toSMTStreamNotVisible(builder, decisions);
+		} else if (getVisibilityCondition() instanceof LiteralExpression) {
 
 			toSMTStreamDecisionSpecific(builder, decisions);
 			// if the decision has a literal expression (true or false) as visibility
@@ -163,11 +166,8 @@ public abstract class Decision<T> implements IDecision<T> {
 			builder.add("(ite ");
 			getVisibilityCondition().toSMTStream(builder, toStringConstforSMT()); // if isVisible condition
 			toSMTStreamDecisionSpecific(builder, decisions); // if part
-			builder.add("(and "); // else
-			mapPreToPostConstants(builder, decisions); // else
-			setDefaultValueInSMT(builder);
-			builder.add("(= " + toStringConstforSMT() + "_TAKEN_POST " + "false" + ")"); // else
-			builder.add(")"); // else
+			// else: not visible in this step, taken only if a rule of another decision enforces it
+			toSMTStreamNotVisible(builder, decisions);
 //				builder.add("(ite"); //else
 //				builder.add("(= " + toStringConstforSMT() + "_TAKEN_POST " + "true)"); // if condition
 //				toSMTStreamDecisionSpecific(builder, decisions); // if part
@@ -180,6 +180,75 @@ public abstract class Decision<T> implements IDecision<T> {
 //				builder.add(")");
 			builder.add(")"); // closing the ite of the visibilityDecision
 		}
+	}
+
+	/**
+	 * Encodes the step of a decision that is not visible in this step: either its
+	 * visibility condition is the literal false, or it is the else branch of the
+	 * visibility ite. The decision's own rules do not fire, but it is taken when an
+	 * enforce in a rule of another decision fires:
+	 *
+	 * <pre>
+	 * (and
+	 *   (= DECISION_j_TAKEN_POST (or false false (and vis_k@k cond_r@k) ...))
+	 *   (ite DECISION_j_TAKEN_POST
+	 *     (and pre=post for all values)                   ; keep the enforced value
+	 *     (and pre=post for other values, own default)))  ; untaken: default value
+	 * </pre>
+	 *
+	 * The disjunction ranges over the rules r of all decisions k that enforce this
+	 * decision; vis_k@k and cond_r@k are evaluated on the PRE constants of step k,
+	 * exactly as in the ite that applies r in step k. The equivalence is needed in both
+	 * directions: Enforce only asserts TAKEN_POST = true when it fires, so without it
+	 * the taken constant would be free. Previously the else branch asserted
+	 * TAKEN_POST = false, which made every model void in which an invisible decision
+	 * is enforced, and also forced the incoming value to equal the default.
+	 */
+	void toSMTStreamNotVisible(Stream.Builder<String> builder, Set<? super IDecision<?>> decisions) {
+		String taken = toStringConstforSMT() + "_TAKEN_POST";
+		builder.add("(and ");
+		builder.add("(= " + taken);
+		builder.add("(or false false ");
+		for (Object other : decisions) {
+			IDecision<?> enforcer = (IDecision<?>) other;
+			if (enforcer == this) {
+				continue; // this decision is not visible here, so its own rules do not fire
+			}
+			IExpression visibility = enforcer.getVisibilityCondition();
+			if (visibility instanceof BooleanLiteralExpression literal && !literal.getLiteral()) {
+				continue; // a never-visible decision applies no rules
+			}
+			String step = enforcer.toStringConstforSMT();
+			for (Rule rule : enforcer.getRules()) {
+				if (!enforces(rule)) {
+					continue;
+				}
+				builder.add("(and ");
+				visibility.toSMTStream(builder, step);
+				rule.getCondition().toSMTStream(builder, step);
+				builder.add(")"); // closing and
+			}
+		}
+		builder.add(")"); // closing or
+		builder.add(")"); // closing =
+		builder.add("(ite " + taken);
+		mapPreToPostConstants(builder, decisions); // taken: keep the (enforced) value
+		builder.add("(and ");
+		mapPreToPostConstants(builder, decisions, this); // untaken: default value
+		setDefaultValueInSMT(builder);
+		builder.add(")"); // closing and
+		builder.add(")"); // closing ite
+		builder.add(")"); // closing and
+	}
+
+	private boolean enforces(Rule rule) {
+		for (IAction action : rule.getActions()) {
+			if (action instanceof Enforce enforce
+					&& enforce.getDecision().toStringConstforSMT().equals(toStringConstforSMT())) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/**
@@ -253,9 +322,20 @@ public abstract class Decision<T> implements IDecision<T> {
 	 *
 	 */
 	void mapPreToPostConstants(Stream.Builder<String> builder, Set<? super IDecision<?>> decisions) {
+		mapPreToPostConstants(builder, decisions, null);
+	}
+
+	/** As above, but leaves out the constants of {@code skip} (may be null). */
+	void mapPreToPostConstants(Stream.Builder<String> builder, Set<? super IDecision<?>> decisions, IDecision<?> skip) {
 		builder.add("(and ");
+		if (skip != null) {
+			builder.add("true"); // keeps the and non-empty for a model with a single decision
+		}
 		for (Object decision : decisions) {
 			IDecision<?> decision1 = (IDecision<?>) decision;
+			if (decision1 == skip) {
+				continue;
+			}
 			if (decision1.getDecisionType() == DecisionType.ENUM) {
 				EnumerationDecision enumerationDecision = (EnumerationDecision) decision1;
 				for (EnumerationLiteral enumerationLiteral : enumerationDecision.getEnumeration()
