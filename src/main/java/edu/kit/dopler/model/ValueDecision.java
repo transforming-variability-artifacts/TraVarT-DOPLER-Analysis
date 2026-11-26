@@ -51,15 +51,16 @@ public abstract class ValueDecision<T> extends Decision<T> {
 	@Override
 	void toSMTStreamDecisionSpecific(Stream.Builder<String> builder, Set<? super IDecision<?>> decisions) {
 		if (!getValidityConditions().isEmpty()) {
-			builder.add("(ite ");
+			// A value outside the range makes the configuration invalid (V2). Before, an ite skipped the decision:
+			// its rules did not fire and its taken constant stayed unconstrained.
+			builder.add("(and ");
 			builder.add("(and");
 			for (IExpression expression : getValidityConditions()) {
 				expression.toSMTStream(builder, toStringConstforSMT());
 			}
 			builder.add(")"); // closing and of the ValidityExpressions
-			toSMTStreamRules(builder, decisions); // if part
-			mapPreToPostConstants(builder, decisions); // else part
-			builder.add(")"); // closing the ite of validityConditions
+			toSMTStreamRules(builder, decisions);
+			builder.add(")"); // closing the and of validityConditions and rules
 
 		} else {
 			toSMTStreamRules(builder, decisions);

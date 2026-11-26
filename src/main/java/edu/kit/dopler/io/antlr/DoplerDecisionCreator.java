@@ -180,11 +180,12 @@ public class DoplerDecisionCreator extends DecisionParserBase {
             for (int i = 0; i < bounds.size(); i += 2) {
                 double left = Double.parseDouble(bounds.get(i).getText());
                 double right = Double.parseDouble(bounds.get(i + 1).getText());
-                // same range conditions as the previous parser of this branch, so the encoding is unchanged
+                // value > left - 1 and value < right + 1 (the previous parser had both comparisons the wrong way
+                // round, which made every ranged number decision unsatisfiable in its validity guard)
                 conditions.add(new GreatherThan(
-                        new DoubleLiteralExpression(left - 1), new DecisionValueCallExpression(decision)));
+                        new DecisionValueCallExpression(decision), new DoubleLiteralExpression(left - 1)));
                 conditions.add(new LessThan(
-                        new DoubleLiteralExpression(right + 1), new DecisionValueCallExpression(decision)));
+                        new DecisionValueCallExpression(decision), new DoubleLiteralExpression(right + 1)));
             }
         }
         decision.setValidityConditions(conditions);
