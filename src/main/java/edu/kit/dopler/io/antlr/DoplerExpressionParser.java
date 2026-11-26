@@ -10,15 +10,12 @@
  *******************************************************************************/
 package edu.kit.dopler.io.antlr;
 
-import edu.kit.dopler.io.antlr.resources.DoplerParser;
 import edu.kit.dopler.io.antlr.resources.DoplerParser.*;
 import edu.kit.dopler.model.Dopler;
 import edu.kit.dopler.model.actions.*;
-import edu.kit.dopler.model.basic.Enumeration;
 import edu.kit.dopler.model.basic.EnumerationLiteral;
 import edu.kit.dopler.model.basic.Rule;
 import edu.kit.dopler.model.decisions.BooleanDecision;
-import edu.kit.dopler.model.decisions.Decision.DecisionType;
 import edu.kit.dopler.model.decisions.EnumerationDecision;
 import edu.kit.dopler.model.decisions.IDecision;
 import edu.kit.dopler.model.decisions.NumberDecision;
@@ -26,19 +23,26 @@ import edu.kit.dopler.model.expressions.*;
 import edu.kit.dopler.model.values.BooleanValue;
 import edu.kit.dopler.model.values.DoubleValue;
 import edu.kit.dopler.model.values.StringValue;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Set;
 import java.util.stream.Collectors;
-import org.antlr.v4.runtime.tree.TerminalNode;
+import org.antlr.v4.runtime.ParserRuleContext;
+import org.antlr.v4.runtime.tree.ParseTree;
 
+/**
+ * Second pass: attaches rules and visibility conditions to the decisions created
+ * by {@link DoplerDecisionCreator}.
+ *
+ * <p>Expressions are built recursively from their own subtree. Earlier versions
+ * used one expression stack for the whole walk, so expressions inside actions
+ * (e.g. {@code B.f} in {@code B = B.f}) were pushed as well and one of them became
+ * the rule condition.
+ */
 public class DoplerExpressionParser extends DecisionParserBase {
-    // Stack to traverse Expressions
-    Deque<IExpression> expressionStack = new ArrayDeque<>();
-    private boolean idSet;
-    // Variables of current Rule
-    private Set<Rule> currentRules = new HashSet<>();
-    // Actions of current Rule
-    private Set<IAction> currentActions = new HashSet<>();
-    private IExpression currentVisibilityCondition;
+
+    private record LiteralRef(EnumerationDecision decision, EnumerationLiteral literal) {}
 
     public DoplerExpressionParser(Dopler dopler) {
         this.dopler = dopler;
@@ -50,280 +54,289 @@ public class DoplerExpressionParser extends DecisionParserBase {
     }
 
     @Override
-    public void enterJsonObject(JsonObjectContext ctx) {
-        idSet = false;
-    }
-
-    @Override
-    public void exitJsonObject(JsonObjectContext ctx) {
-        setDecisionValues();
-    }
-
-    @Override
-    public void enterRow(RowContext ctx) {
-        idSet = false;
-    }
-
-    @Override
-    public void exitRow(RowContext ctx) {
-        setDecisionValues();
-    }
-
-    private void setDecisionValues() {
-        IDecision<?> currentDecision = findDecisionByID(currentID);
-        if (currentDecision == null) return;
-        if (currentVisibilityCondition != null) currentDecision.setVisibilityCondition(currentVisibilityCondition);
-        currentRules.forEach(currentDecision::addRule);
-        resetValues();
-    }
-
-    private void resetValues() {
-        currentID = "";
-        currentRules.clear();
-        currentActions.clear();
-        currentVisibilityCondition = null;
-    }
-
-    @Override
-    public void enterId(IdContext ctx) {
-        if (!idSet) {
-            currentID = ctx.IDENTIFIER().getText();
-            idSet = true;
-        } else {
-            expressionStack.push(new DecisionValueCallExpression(
-                    findDecisionByID(ctx.IDENTIFIER().getText())));
-            IDecision<?> decision = findDecisionByID(ctx.IDENTIFIER().getText());
-            if (decision != null) {
-                expressionStack.push(new DecisionValueCallExpression(decision));
+    public void exitDocument(DocumentContext ctx) {
+        for (DoplerRow row : DoplerRow.collect(ctx, dopler.getName())) {
+            IDecision<?> decision = findDecisionByID(row.id);
+            IExpression visibility = buildVisibility(row.visibility);
+            if (visibility != null) {
+                decision.setVisibilityCondition(visibility);
             }
-            currentVisibilityCondition = expressionStack.pop();
-        }
-    }
-
-    @Override
-    public void exitUnaryExpression(UnaryExpressionContext ctx) {
-        expressionStack.push(new NOT(expressionStack.pop()));
-    }
-
-    @Override
-    public void enterDecisionVisibilityCallExpression(DecisionVisibilityCallExpressionContext ctx) {
-        expressionStack.clear();
-    }
-
-    @Override
-    public void exitDecisionVisibilityCallExpression(DecisionVisibilityCallExpressionContext ctx) {
-        if (ctx.children.size() != 1 && ctx.children.get(1) instanceof TerminalNode operator) {
-            IExpression right = expressionStack.pop();
-            IExpression left = expressionStack.pop();
-
-            switch (operator.getSymbol().getType()) {
-                case DoplerParser.AND:
-                    expressionStack.push(new AND(left, right));
-                    break;
-                case DoplerParser.OR:
-                    expressionStack.push(new OR(left, right));
-                    break;
-                case DoplerParser.EQUALS:
-                    expressionStack.push(new Equals(left, right));
-                    break;
-                case DoplerParser.GREATER_THAN:
-                    expressionStack.push(new GreaterThan(left, right));
-                    break;
-                case DoplerParser.LESS_THAN:
-                    expressionStack.push(new LessThan(left, right));
-                    break;
-            }
-        }
-
-        if (!expressionStack.isEmpty()) currentVisibilityCondition = expressionStack.pop();
-    }
-
-    @Override
-    public void enterIsTaken(IsTakenContext ctx) {
-        TerminalNode decisionID = ctx.IDENTIFIER();
-        if (decisionID != null) {
-            expressionStack.push(new IsTaken(findDecisionByID(decisionID.getText())));
-        }
-    }
-
-    @Override
-    public void enterDecisionValueCallExpression(DecisionValueCallExpressionContext ctx) {
-        TerminalNode decisionID = ctx.IDENTIFIER();
-        if (decisionID != null) {
-            if (findDecisionByID(decisionID.getText()) != null) {
-                expressionStack.push(new DecisionValueCallExpression(findDecisionByID(decisionID.getText())));
-            } else if (findEnumerationLiteralByName(decisionID.getText()) != null) {
-                expressionStack.push(
-                        new EnumeratorLiteralExpression(findEnumerationLiteralByName(decisionID.getText())));
+            for (DruleContext rule : collectRules(row.rules)) {
+                decision.addRule(buildRule(rule));
             }
         }
     }
 
-    @Override
-    public void enterBooleanLiteralExpression(BooleanLiteralExpressionContext ctx) {
-        expressionStack.push(new BooleanLiteralExpression(
-                Boolean.parseBoolean(ctx.BooleanLiteralExpression().getText())));
-    }
+    // ---------------------------------------------------------------- visibility
 
-    @Override
-    public void enterStringLiteralExpression(StringLiteralExpressionContext ctx) {
-        expressionStack.push(
-                new StringLiteralExpression(ctx.StringLiteralExpression().getText()));
-    }
-
-    @Override
-    public void enterDoubleLiteralExpression(DoubleLiteralExpressionContext ctx) {
-        expressionStack.push(new DoubleLiteralExpression(
-                Double.parseDouble(ctx.DoubleLiteralExpression().getText())));
-    }
-
-    @Override
-    public void enterEnumerationLiteralExpression(EnumerationLiteralExpressionContext ctx) {
-        String[] enumerationArray = ctx.EnumerationLiteralExpression().getText().split("\\.");
-        if (enumerationArray.length < 2) return;
-        IDecision<?> decision = findDecisionByID(enumerationArray[0]);
-        if (decision instanceof EnumerationDecision enumerationDecision) {
-            for (Enumeration enumeration : dopler.getEnumSet()) {
-                Optional<EnumerationLiteral> enumerationLiteral = enumeration.getEnumerationLiterals().stream()
-                        .filter(e -> e.getValue().equals(enumerationArray[1]))
-                        .findFirst();
-                if (enumerationLiteral.isPresent()) {
-                    expressionStack.push(new Equals(
-                            new DecisionValueCallExpression(enumerationDecision),
-                            new EnumeratorLiteralExpression(enumerationLiteral.get())));
-                    break;
-                }
-            }
+    private IExpression buildVisibility(ParserRuleContext cell) {
+        if (cell == null || cell.getText().isEmpty()) {
+            return null;
         }
+        if (cell instanceof DecisionVisibilityCallExpressionContext v) {
+            return build(v.expression());
+        }
+        FieldContext field = (FieldContext) cell;
+        if (field.decisionVisibilityCallExpression() != null) {
+            return build(field.decisionVisibilityCallExpression().expression());
+        }
+        // A single name, which the grammar parsed as an ID, a type or a header keyword
+        IDecision<?> decision = findDecisionByID(field.getText());
+        if (decision == null) {
+            throw error(field, "cannot read visibility condition '%s'", rawText(field));
+        }
+        return new DecisionValueCallExpression(decision);
     }
 
-    @Override
-    public void enterDrule(DruleContext ctx) {
-        expressionStack.clear();
+    // --------------------------------------------------------------------- rules
+
+    private List<DruleContext> collectRules(ParserRuleContext cell) {
+        List<DruleContext> rules = new ArrayList<>();
+        if (cell == null || cell.getText().isEmpty()) {
+            return rules;
+        }
+        collectRules(cell, rules);
+        if (rules.isEmpty()) {
+            throw error(cell, "cannot read rule '%s'", rawText(cell));
+        }
+        return rules;
     }
 
-    @Override
-    public void exitDrule(DruleContext ctx) {
-        if (expressionStack.isEmpty()) {
+    private void collectRules(ParseTree tree, List<DruleContext> result) {
+        if (tree instanceof DruleContext rule && rule.IF() != null) {
+            result.add(rule);
             return;
         }
-        currentRules.add(new Rule(expressionStack.pop(), new HashSet<>(currentActions)));
-        expressionStack.clear();
-        currentActions.clear();
+        for (int i = 0; i < tree.getChildCount(); i++) {
+            collectRules(tree.getChild(i), result);
+        }
     }
 
-    @Override
-    public void exitAllows(AllowsContext ctx) {
-        String[] enumerationArray = ctx.EnumerationLiteralExpression().getText().split("\\.");
-        if (enumerationArray.length > 1) {
-            String identifier = enumerationArray[0];
-            if (!identifier.isEmpty()) {
-                IDecision<?> decision = findDecisionByID(identifier);
-                if (decision != null && decision.getDecisionType() == DecisionType.ENUM) {
-                    currentActions.add(
-                            new Allows((EnumerationDecision) decision, new StringValue(enumerationArray[1])));
+    private Rule buildRule(DruleContext ctx) {
+        IExpression condition = build(ctx.expression());
+        Set<IAction> actions = new LinkedHashSet<>();
+        for (ActionContext action : ctx.action()) {
+            actions.add(buildAction(action.valueRestrictionAction()));
+        }
+        return new Rule(condition, actions);
+    }
+
+    // ------------------------------------------------------------------- actions
+
+    private IAction buildAction(ValueRestrictionActionContext ctx) {
+        if (ctx.allows() != null) {
+            AllowsContext allows = ctx.allows();
+            if (allows.EnumerationLiteralExpression() == null) {
+                throw error(
+                        allows,
+                        "allow(%s) needs a literal, e.g. allow(D.L)",
+                        allows.decisionName().getText());
+            }
+            LiteralRef ref = resolveLiteralRef(
+                    allows, allows.EnumerationLiteralExpression().getText());
+            return new Allows(ref.decision(), new StringValue(ref.literal().getValue()));
+        }
+        if (ctx.disallows() != null) {
+            DisallowsContext disallows = ctx.disallows();
+            if (disallows.EnumerationLiteralExpression() == null) {
+                throw error(
+                        disallows,
+                        "disAllow(%s) needs a literal, e.g. disAllow(D.L)",
+                        disallows.decisionName().getText());
+            }
+            LiteralRef ref = resolveLiteralRef(
+                    disallows, disallows.EnumerationLiteralExpression().getText());
+            return new DisAllows(ref.decision(), new StringValue(ref.literal().getValue()));
+        }
+
+        EnForceContext enforce = ctx.enForce();
+        if (enforce.booleanEnForce() != null) {
+            BooleanEnForceContext b = enforce.booleanEnForce();
+            if (!(requireDecision(b.decisionName()) instanceof BooleanDecision decision)) {
+                throw error(b, "'%s' assigns a Boolean to a decision that is not Boolean", rawText(b));
+            }
+            return new BooleanEnforce(
+                    decision,
+                    new BooleanValue(
+                            Boolean.parseBoolean(b.BooleanLiteralExpression().getText())));
+        }
+        if (enforce.doubleEnForce() != null) {
+            DoubleEnForceContext d = enforce.doubleEnForce();
+            if (!(requireDecision(d.decisionName()) instanceof NumberDecision decision)) {
+                throw error(d, "'%s' assigns a number to a decision that is not a number decision", rawText(d));
+            }
+            return new NumberEnforce(
+                    decision,
+                    new DoubleValue(
+                            Double.parseDouble(d.DoubleLiteralExpression().getText())));
+        }
+        if (enforce.stringEnForce() != null) {
+            // String literals in conditions keep their quotes, StringEnforce values do not;
+            // the encoders would compare different strings. Reject until this is unified.
+            throw error(enforce, "string enforce '%s' is not supported yet", rawText(enforce));
+        }
+        return buildEnumEnforce(enforce.enumEnForce());
+    }
+
+    /** {@code D = L}, {@code D = D.L} and {@code D = D.'L with spaces'} all enforce literal L of D. */
+    private IAction buildEnumEnforce(EnumEnForceContext ctx) {
+        IDecision<?> target = requireDecision(ctx.decisionName());
+        if (!(target instanceof EnumerationDecision decision)) {
+            throw error(ctx, "'%s' assigns a literal to a decision that is not an enumeration", rawText(ctx));
+        }
+        String value = ctx.rangeItem().stream().map(ParseTree::getText).collect(Collectors.joining());
+        int dot = value.indexOf('.');
+        if (dot > 0 && !value.startsWith("'")) {
+            String owner = value.substring(0, dot);
+            if (!owner.equals(decision.getDisplayId())) {
+                throw error(
+                        ctx, "'%s' assigns a literal of '%s' to '%s'", rawText(ctx), owner, decision.getDisplayId());
+            }
+            value = value.substring(dot + 1);
+        }
+        String name = normalizeLiteral(value);
+        EnumerationLiteral literal = findLiteral(decision, name);
+        if (literal == null) {
+            throw error(ctx, "'%s' is not a literal of '%s'", name, decision.getDisplayId());
+        }
+        return new EnumEnforce(decision, new StringValue(literal.getValue()));
+    }
+
+    // --------------------------------------------------------------- expressions
+
+    private IExpression build(ExpressionContext ctx) {
+        return switch (ctx) {
+            case ParenthesizedExpressionContext p -> build(p.expression());
+            case UnaryExpressionContext u -> new NOT(build(u.expression()));
+            case IsTakenContext t -> new IsTaken(requireDecision(t.decisionName()));
+            case DecisionValueCallExpressionContext v ->
+                new DecisionValueCallExpression(requireDecision(v.decisionName()));
+            case EqualityExpressionContext e -> buildEquality(e);
+            case GreaterThanExpressionContext g -> new GreaterThan(build(g.expression(0)), build(g.expression(1)));
+            case LessThanExpressionContext l -> new LessThan(build(l.expression(0)), build(l.expression(1)));
+            case GreaterEqualsExpressionContext g -> {
+                IExpression left = build(g.expression(0));
+                IExpression right = build(g.expression(1));
+                yield new OR(new GreaterThan(left, right), new Equals(left, right));
+            }
+            case LessEqualsExpressionContext l -> {
+                IExpression left = build(l.expression(0));
+                IExpression right = build(l.expression(1));
+                yield new OR(new LessThan(left, right), new Equals(left, right));
+            }
+            case AndExpressionContext a -> new AND(build(a.expression(0)), build(a.expression(1)));
+            case OrExpressionContext o -> new OR(build(o.expression(0)), build(o.expression(1)));
+            case XorExpressionContext x -> new XOR(build(x.expression(0)), build(x.expression(1)));
+            case PrimaryLiteralContext p -> buildLiteral(p.literalExpression());
+            default -> throw error(ctx, "unsupported expression '%s'", rawText(ctx));
+        };
+    }
+
+    private IExpression buildLiteral(LiteralExpressionContext ctx) {
+        if (ctx.enumerationLiteralExpression() != null) {
+            // D.L stands for "the value of D is L"
+            LiteralRef ref = resolveLiteralRef(ctx, ctx.getText());
+            return enumEquals(ref.decision(), ref.literal());
+        }
+        if (ctx.booleanLiteralExpression() != null) {
+            return new BooleanLiteralExpression(Boolean.parseBoolean(ctx.getText()));
+        }
+        if (ctx.stringLiteralExpression() != null) {
+            return new StringLiteralExpression(ctx.getText());
+        }
+        return new DoubleLiteralExpression(Double.parseDouble(ctx.getText()));
+    }
+
+    /**
+     * Comparisons of an enumeration decision with one of its literals are read as
+     * {@code getValue(D) = L}, whichever way they are written: {@code D = D.L},
+     * {@code D == L}, {@code getValue(D) = 'L'}. Without this, {@code D = D.L}
+     * became {@code getValue(D) = (getValue(D) = L)}.
+     */
+    private IExpression buildEquality(EqualityExpressionContext ctx) {
+        IExpression enumComparison = enumComparison(ctx.expression(0), ctx.expression(1));
+        if (enumComparison == null) {
+            enumComparison = enumComparison(ctx.expression(1), ctx.expression(0));
+        }
+        if (enumComparison != null) {
+            return enumComparison;
+        }
+        return new Equals(build(ctx.expression(0)), build(ctx.expression(1)));
+    }
+
+    private IExpression enumComparison(ExpressionContext decisionSide, ExpressionContext literalSide) {
+        decisionSide = unwrap(decisionSide);
+        literalSide = unwrap(literalSide);
+        if (!(decisionSide instanceof DecisionValueCallExpressionContext call)
+                || !(findDecisionByID(call.decisionName().getText()) instanceof EnumerationDecision decision)) {
+            return null;
+        }
+        if (literalSide instanceof PrimaryLiteralContext p) {
+            LiteralExpressionContext literal = p.literalExpression();
+            if (literal.enumerationLiteralExpression() != null) {
+                LiteralRef ref = resolveLiteralRef(literal, literal.getText());
+                if (!ref.decision().equals(decision)) {
+                    throw error(
+                            literalSide,
+                            "'%s' compares '%s' with a literal of '%s'",
+                            rawText(literalSide.getParent()),
+                            decision.getDisplayId(),
+                            ref.decision().getDisplayId());
                 }
+                return enumEquals(decision, ref.literal());
+            }
+            if (literal.stringLiteralExpression() != null) {
+                EnumerationLiteral lit = findLiteral(decision, normalizeLiteral(literal.getText()));
+                return lit == null ? null : enumEquals(decision, lit);
             }
         }
-    }
-
-    @Override
-    public void exitDisallows(DisallowsContext ctx) {
-        String[] enumerationArray = ctx.EnumerationLiteralExpression().getText().split("\\.");
-        if (enumerationArray.length > 1) {
-            String identifier = enumerationArray[0];
-            if (!identifier.isEmpty()) {
-                IDecision<?> decision = findDecisionByID(identifier);
-                if (decision != null && decision.getDecisionType() == DecisionType.ENUM) {
-                    currentActions.add(
-                            new DisAllows((EnumerationDecision) decision, new StringValue(enumerationArray[1])));
-                }
-            }
+        if (literalSide instanceof DecisionValueCallExpressionContext bare
+                && bare.GETVALUE() == null
+                && findDecisionByID(bare.decisionName().getText()) == null) {
+            EnumerationLiteral lit = findLiteral(decision, normalizeLiteral(bare.getText()));
+            return lit == null ? null : enumEquals(decision, lit);
         }
+        return null;
     }
 
-    @Override
-    public void enterEnumEnForce(EnumEnForceContext ctx) {
-        if (ctx.IDENTIFIER() == null) {
-            return;
+    private static ExpressionContext unwrap(ExpressionContext ctx) {
+        while (ctx instanceof ParenthesizedExpressionContext p) {
+            ctx = p.expression();
         }
-        String identifier = ctx.IDENTIFIER().getText();
-        List<TerminalNode> leafs = ctx.children.subList(2, ctx.children.size()).stream()
-                .flatMap(child -> getAllTerminalNodes(child).stream())
-                .toList();
-        String value = leafs.stream().map(TerminalNode::getText).collect(Collectors.joining());
-        if (!identifier.isEmpty()) {
-            IDecision<?> decision = findDecisionByID(identifier);
-            if (decision != null && decision.getDecisionType() == DecisionType.ENUM) {
-                currentActions.add(new EnumEnforce((EnumerationDecision) decision, new StringValue(value)));
-            }
+        return ctx;
+    }
+
+    private static IExpression enumEquals(EnumerationDecision decision, EnumerationLiteral literal) {
+        return new Equals(new DecisionValueCallExpression(decision), new EnumeratorLiteralExpression(literal));
+    }
+
+    // ---------------------------------------------------------------- resolution
+
+    private IDecision<?> requireDecision(DecisionNameContext ctx) {
+        IDecision<?> decision = findDecisionByID(ctx.getText());
+        if (decision == null) {
+            throw error(ctx, "unknown decision '%s'", ctx.getText());
         }
+        return decision;
     }
 
-    @Override
-    public void enterBooleanEnForce(BooleanEnForceContext ctx) {
-        String identifier = ctx.IDENTIFIER().getText();
-        if (!identifier.isEmpty()) {
-            IDecision<?> decision = findDecisionByID(ctx.IDENTIFIER().getText());
-            if (decision != null && decision.getDecisionType() == DecisionType.BOOLEAN) {
-                boolean value =
-                        Boolean.parseBoolean(ctx.BooleanLiteralExpression().getText());
-                currentActions.add(new BooleanEnforce((BooleanDecision) decision, new BooleanValue(value)));
-            }
+    /** Resolves {@code D.L} against D's own enumeration (not the first enumeration that has an L). */
+    private LiteralRef resolveLiteralRef(ParserRuleContext ctx, String text) {
+        int dot = text.indexOf('.');
+        String owner = text.substring(0, dot);
+        String name = normalizeLiteral(text.substring(dot + 1));
+        IDecision<?> decision = findDecisionByID(owner);
+        if (!(decision instanceof EnumerationDecision enumerationDecision)) {
+            throw error(
+                    ctx,
+                    decision == null ? "unknown decision '%s' in '%s'" : "'%s' in '%s' is not an enumeration",
+                    owner,
+                    text);
         }
-    }
-
-    @Override
-    public void enterDoubleEnForce(DoubleEnForceContext ctx) {
-        String identifier = ctx.IDENTIFIER().getText();
-        if (!identifier.isEmpty()) {
-            IDecision<?> decision = findDecisionByID(ctx.IDENTIFIER().getText());
-            if (decision != null && decision.getDecisionType() == DecisionType.NUMBER) {
-                Double value = Double.parseDouble(ctx.DoubleLiteralExpression().getText());
-                currentActions.add(new NumberEnforce((NumberDecision) decision, new DoubleValue(value)));
-            }
+        EnumerationLiteral literal = findLiteral(enumerationDecision, name);
+        if (literal == null) {
+            throw error(ctx, "'%s' is not a literal of '%s'", name, owner);
         }
-    }
-
-    @Override
-    public void exitAndExpression(AndExpressionContext ctx) {
-        IExpression right = expressionStack.pop();
-        IExpression left = expressionStack.pop();
-        expressionStack.push(new AND(left, right));
-    }
-
-    @Override
-    public void exitOrExpression(OrExpressionContext ctx) {
-        IExpression right = expressionStack.pop();
-        IExpression left = expressionStack.pop();
-        expressionStack.push(new OR(left, right));
-    }
-
-    @Override
-    public void exitXorExpression(XorExpressionContext ctx) {
-        IExpression right = expressionStack.pop();
-        IExpression left = expressionStack.pop();
-        expressionStack.push(new XOR(left, right));
-    }
-
-    @Override
-    public void exitEqualityExpression(EqualityExpressionContext ctx) {
-        IExpression right = expressionStack.pop();
-        IExpression left = expressionStack.pop();
-        expressionStack.push(new Equals(left, right));
-    }
-
-    @Override
-    public void exitGreaterThanExpression(GreaterThanExpressionContext ctx) {
-        IExpression right = expressionStack.pop();
-        IExpression left = expressionStack.pop();
-        expressionStack.push(new GreaterThan(left, right));
-    }
-
-    @Override
-    public void exitLessThanExpression(LessThanExpressionContext ctx) {
-        IExpression right = expressionStack.pop();
-        IExpression left = expressionStack.pop();
-        expressionStack.push(new LessThan(left, right));
+        return new LiteralRef(enumerationDecision, literal);
     }
 }

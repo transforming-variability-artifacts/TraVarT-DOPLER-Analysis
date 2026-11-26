@@ -10,6 +10,7 @@
  *******************************************************************************/
 package edu.kit.dopler.common;
 
+import edu.kit.dopler.exceptions.DoplerParseException;
 import edu.kit.dopler.io.DoplerModelWriter;
 import edu.kit.dopler.io.antlr.DoplerDecisionCreator;
 import edu.kit.dopler.io.antlr.DoplerExpressionParser;
@@ -20,9 +21,12 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import org.antlr.v4.runtime.BaseErrorListener;
 import org.antlr.v4.runtime.CharStream;
 import org.antlr.v4.runtime.CharStreams;
 import org.antlr.v4.runtime.CommonTokenStream;
+import org.antlr.v4.runtime.RecognitionException;
+import org.antlr.v4.runtime.Recognizer;
 import org.antlr.v4.runtime.tree.ParseTree;
 import org.antlr.v4.runtime.tree.ParseTreeWalker;
 
@@ -59,6 +63,26 @@ public final class DoplerUtils {
         DoplerLexer lexer = new DoplerLexer(input);
         CommonTokenStream tokens = new CommonTokenStream(lexer);
         DoplerParser parser = new DoplerParser(tokens);
+
+        // Fail on syntax errors instead of printing them and parsing a repaired model
+        String fileLabel = file.getFileName().toString();
+        BaseErrorListener failOnError = new BaseErrorListener() {
+            @Override
+            public void syntaxError(
+                    Recognizer<?, ?> recognizer,
+                    Object offendingSymbol,
+                    int line,
+                    int charPositionInLine,
+                    String msg,
+                    RecognitionException e) {
+                throw new DoplerParseException(
+                        String.format("%s:%d:%d: syntax error: %s", fileLabel, line, charPositionInLine, msg), e);
+            }
+        };
+        lexer.removeErrorListeners();
+        lexer.addErrorListener(failOnError);
+        parser.removeErrorListeners();
+        parser.addErrorListener(failOnError);
 
         // Create parse tree
         ParseTree tree = parser.document();

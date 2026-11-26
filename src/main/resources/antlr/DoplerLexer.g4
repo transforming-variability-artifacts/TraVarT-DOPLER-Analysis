@@ -111,6 +111,7 @@ DoubleLiteralExpression
 
 EnumerationLiteralExpression
     : IDENTIFIER '.' IDENTIFIER
+    | IDENTIFIER '.' '\'' ~['\r\n;"|]+ '\''   // D.'literal with spaces'
     ;
 
 StringLiteralExpression
@@ -124,6 +125,7 @@ StringDecision
 
 NumberDecision
     : 'Double'
+    | 'Number'
     ;
 
 EnumerationDecision

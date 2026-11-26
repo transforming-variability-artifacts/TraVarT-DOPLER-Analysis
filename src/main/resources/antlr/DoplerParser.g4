@@ -35,12 +35,12 @@ jsonValue
     ;
 
 jsonObject
-    : DQ id DQ COLON LBRACE (jsonPair COMMA?)* RBRACE
+    : DQ jsonId DQ COLON LBRACE (jsonPair COMMA?)* RBRACE
     | LBRACE RBRACE
     ;
 
 jsonPair
-    : QUESTION_KEY DQ (question | DQ DQ | ) DQ
+    : QUESTION_KEY DQ (question | DQ DQ | jsonText) DQ
     | DQ TYPE_KEY DQ COLON DQ (decisionType | DQ DQ | ) DQ
     | DQ RANGE_KEY DQ COLON DQ (range | DQ DQ | ) DQ
     | DQ CARDINALITY_KEY DQ COLON DQ (cardinality | DQ DQ | ) DQ
@@ -48,6 +48,11 @@ jsonPair
     | DQ VISIBLE_RELEVANT_KEY DQ COLON DQ (decisionVisibilityCallExpression | DQ DQ | ) DQ
     ;
 
+
+// Any text up to the closing quote, e.g. a question that does not end with '?'
+jsonText
+    : (~DQ)*
+    ;
 
 // Parsing Rules
 
@@ -91,6 +96,25 @@ id
     : IDENTIFIER
     ;
 
+jsonId
+    : decisionName
+    ;
+
+// Name of a decision in a reference. Besides plain identifiers, this admits the
+// header and type keywords, so that decisions such as "Cardinality" or "Type"
+// can be referenced in rules and visibility conditions.
+decisionName
+    : IDENTIFIER
+    | TYPE_KEY
+    | RANGE_KEY
+    | CARDINALITY_KEY
+    | DOPLER_KEY
+    | NumberDecision
+    | EnumerationDecision
+    | BooleanDecision
+    | StringDecision
+    ;
+
 cardinality
     : DoubleLiteralExpression COLON DoubleLiteralExpression
     ;
@@ -128,8 +152,8 @@ subrange
 expression
     : LPAREN expression RPAREN              # parenthesizedExpression
     | NOT expression                        # unaryExpression
-    | ISTAKEN LPAREN IDENTIFIER RPAREN      # isTaken
-    | GETVALUE LPAREN IDENTIFIER RPAREN     # decisionValueCallExpression
+    | ISTAKEN LPAREN decisionName RPAREN      # isTaken
+    | GETVALUE LPAREN decisionName RPAREN     # decisionValueCallExpression
     | expression (EQUALS | SET) expression  # equalityExpression
     | expression GREATER_THAN expression    # greaterThanExpression
     | expression LESS_THAN expression       # lessThanExpression
@@ -139,7 +163,7 @@ expression
     | expression OR expression              # orExpression
     | expression XOR expression             # xorExpression
     | literalExpression                     # primaryLiteral
-    | IDENTIFIER                            # decisionValueCallExpression
+    | decisionName                          # decisionValueCallExpression
     ;
 
 // Re-add this rule so DoplerExpressionParser.java still finds the class
@@ -198,12 +222,12 @@ valueRestrictionAction
     ;
 
 allows
-    : ALLOW LPAREN IDENTIFIER RPAREN
+    : ALLOW LPAREN decisionName RPAREN
     | ALLOW LPAREN EnumerationLiteralExpression RPAREN
     ;
 
 disallows
-    : DISALLOW LPAREN IDENTIFIER RPAREN
+    : DISALLOW LPAREN decisionName RPAREN
     | DISALLOW LPAREN EnumerationLiteralExpression RPAREN
     ;
 
@@ -215,17 +239,17 @@ enForce
     ;
 
 enumEnForce
-    : IDENTIFIER SET (rangeItem)*
+    : decisionName SET (rangeItem)*
     ;
 
 stringEnForce
-    : IDENTIFIER SET StringLiteralExpression
+    : decisionName SET StringLiteralExpression
     ;
 
 booleanEnForce
-    : IDENTIFIER SET BooleanLiteralExpression
+    : decisionName SET BooleanLiteralExpression
     ;
 
 doubleEnForce
-    : IDENTIFIER SET DoubleLiteralExpression
+    : decisionName SET DoubleLiteralExpression
     ;

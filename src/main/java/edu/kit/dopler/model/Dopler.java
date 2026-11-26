@@ -30,6 +30,10 @@ public class Dopler {
         this(new HashSet<>(), new HashSet<>(), new HashSet<>(), "");
     }
 
+    public String getName() {
+        return name;
+    }
+
     public Dopler(Set<IDecision<?>> decisions, Set<Assets> assets, Set<Enumeration> enumSet, String name) {
         this.decisions = decisions;
         this.assets = assets;
