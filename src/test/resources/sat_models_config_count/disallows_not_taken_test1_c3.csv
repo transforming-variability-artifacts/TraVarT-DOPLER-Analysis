@@ -1,0 +1,3 @@
+ID;Question;Type;Range;Cardinality;Constraint/Rule;Visible/relevant if
+A;nothing;Boolean;true | false;;"if(A){disAllow(B.x);}if(A){disAllow(B.y);}";true
+B;nothing;Enumeration;x | y;1:1;;!A

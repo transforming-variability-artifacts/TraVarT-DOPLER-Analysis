@@ -166,28 +166,24 @@
     <profile>
       <id>os-windows</id>
       <properties>
-        <os.detected.arch>x86_64</os.detected.arch>
-        <os.detected.bitness>64</os.detected.bitness>
-        <os.detected.name>windows</os.detected.name>
         <os.family>windows</os.family>
         <os.extension>dll</os.extension>
-        <os.detected.classifier>windows-x86_64</os.detected.classifier>
       </properties>
     </profile>
     <profile>
       <id>os-mac</id>
       <properties>
+        <os.detected.arch>aarch_64</os.detected.arch>
+        <os.detected.bitness>64</os.detected.bitness>
+        <os.detected.name>osx</os.detected.name>
         <os.family>macos</os.family>
         <os.extension>dylib</os.extension>
+        <os.detected.classifier>osx-aarch_64</os.detected.classifier>
       </properties>
     </profile>
     <profile>
       <id>arch-x64</id>
       <properties>
-        <os.detected.arch>x86_64</os.detected.arch>
-        <os.detected.bitness>64</os.detected.bitness>
-        <os.detected.classifier>windows-x86_64</os.detected.classifier>
-        <os.detected.name>windows</os.detected.name>
         <os.arch.suffix>x64</os.arch.suffix>
       </properties>
     </profile>
@@ -200,17 +196,21 @@
     <profile>
       <id>arch-arm64</id>
       <properties>
+        <os.detected.arch>aarch_64</os.detected.arch>
+        <os.detected.bitness>64</os.detected.bitness>
+        <os.detected.classifier>osx-aarch_64</os.detected.classifier>
+        <os.detected.name>osx</os.detected.name>
         <os.arch.suffix>arm64</os.arch.suffix>
       </properties>
     </profile>
     <profile>
       <id>enforce-platform-string</id>
       <properties>
-        <os.detected.arch>x86_64</os.detected.arch>
+        <os.detected.arch>aarch_64</os.detected.arch>
         <os.detected.bitness>64</os.detected.bitness>
-        <os.detected.name>windows</os.detected.name>
+        <os.detected.name>osx</os.detected.name>
         <platform.dir>${os.family}-${os.arch.suffix}</platform.dir>
-        <os.detected.classifier>windows-x86_64</os.detected.classifier>
+        <os.detected.classifier>osx-aarch_64</os.detected.classifier>
         <skipHostNatives>false</skipHostNatives>
       </properties>
     </profile>
@@ -402,6 +402,10 @@
         </plugins>
       </build>
       <properties>
+        <os.detected.arch>aarch_64</os.detected.arch>
+        <os.detected.bitness>64</os.detected.bitness>
+        <os.detected.classifier>osx-aarch_64</os.detected.classifier>
+        <os.detected.name>osx</os.detected.name>
         <skipHostNatives>true</skipHostNatives>
       </properties>
     </profile>

@@ -1,0 +1,4 @@
+ID;Question;Type;Range;Cardinality;Constraint/Rule;Visible/relevant if
+A;nothing;Boolean;true | false;;"if(A){B=x;}";true
+B;nothing;Enumeration;x | y;1:1;;!Helper
+Helper;Used to bypass the cases where a visibility condition is the false literal.?;Boolean;true | false;;"if (true) {Helper = true;}";true

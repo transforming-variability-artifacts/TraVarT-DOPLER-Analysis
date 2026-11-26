@@ -60,8 +60,6 @@ public final class ILPActionEncoder {
                         enforceExcludes(ctx, activation, targetIsTaken);
                     }
                 }
-
-                ctx.addIsTakenConditions(decision, activation);
             }
             case Enforce enforce -> {
                 String targetConst = SolverUtils.toStringConst(enforce.getDecision());

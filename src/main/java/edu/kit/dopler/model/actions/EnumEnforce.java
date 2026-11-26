@@ -57,6 +57,8 @@ public final class EnumEnforce extends Enforce {
                 model.addEquality(cpVar, model.trueLiteral()).onlyEnforceIf(conditionLiteral);
             }
         }
+
+        isTakenConditions.get(this.getDecision()).add(conditionLiteral);
     }
 
     @Override
