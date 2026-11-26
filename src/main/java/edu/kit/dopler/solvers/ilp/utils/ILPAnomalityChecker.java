@@ -46,6 +46,8 @@ public final class ILPAnomalityChecker {
      *
      * @param dopler The DOPLER model to analyze.
      * @return The {@link AnomalyReport}.
+     * @throws RuntimeException if encoding or solving fails (e.g., unsupported string decisions); failures are not
+     *     reported as an infeasible model.
      */
     public static AnomalyReport detectAnomalies(final Dopler dopler) {
         try (ILPContext context = ILPContext.create()) {
@@ -59,10 +61,6 @@ public final class ILPAnomalityChecker {
             }
 
             return findAnomalies(dopler, context, solver);
-
-        } catch (Exception e) {
-            LOGGER.error("Error during ILP anomaly detection: {}", e.getMessage(), e);
-            return AnomalyReport.empty(true);
         }
     }
 

@@ -46,6 +46,7 @@ public final class SMTAnomalityChecker {
      *
      * @param dopler The DOPLER model to analyze.
      * @return The {@link AnomalyReport}.
+     * @throws IllegalStateException if the solver fails; failures are not reported as an unsatisfiable model.
      */
     public static AnomalyReport detectAnomalies(final Dopler dopler) {
         try (SMTContext context = SMTContext.create(SMTUtils.createSolverContext(), true)) {
@@ -61,12 +62,11 @@ public final class SMTAnomalityChecker {
 
             return findAnomalies(dopler, context, prover, bfm);
 
-        } catch (SolverException | InterruptedException e) {
-            LOGGER.error("SMT Error during anomaly detection: {}", e.getMessage(), e);
-            return AnomalyReport.empty(true);
-        } catch (Exception e) {
-            LOGGER.error("Unexpected error during anomaly detection: {}", e.getMessage(), e);
-            return AnomalyReport.empty(true);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("SMT anomaly detection was interrupted", e);
+        } catch (SolverException e) {
+            throw new IllegalStateException("SMT error during anomaly detection: " + e.getMessage(), e);
         }
     }
 
@@ -150,6 +150,11 @@ public final class SMTAnomalityChecker {
             } else if (d.getDecisionType() == DecisionType.STRING) {
                 StringFormula valVar = (StringFormula) context.getVar(dName + SMTConstants.VALUE_SUFFIX);
                 StringFormulaManager sfm = fm.getStringFormulaManager();
+
+                // Needed to generate the model: the stack changed since the last satisfiability check.
+                if (prover.isUnsat()) {
+                    throw new IllegalStateException("Model must be valid");
+                }
 
                 // Strings have infinite domains. Check if forbidding the current value breaks the model.
                 // If it does, it's the only valid string.
