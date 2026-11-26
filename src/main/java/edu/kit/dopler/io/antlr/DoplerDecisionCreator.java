@@ -1,173 +1,192 @@
 /*******************************************************************************
  * SPDX-License-Identifier: MPL-2.0
  *
+ * Copyright (c) 2024 Karlsruhe Institute of Technology (KIT)
+ * KASTEL - Dependability of Software-intensive Systems
+ *
  * This Source Code Form is subject to the terms of the Mozilla
  * Public License, v. 2.0. If a copy of the MPL was not distributed
- * with this file, You can obtain one at
- * https://mozilla.org/MPL/2.0/.
- *
- * Contributors: 
- * 	@author David Kowal
- * 	@author Kevin Feichtinger
- *
- * Copyright 2024 Karlsruhe Institute of Technology (KIT)
- * KASTEL - Dependability of Software-intensive Systems
+ * with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
  *******************************************************************************/
-
 package edu.kit.dopler.io.antlr;
 
-import java.util.ArrayList;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Set;
-
-import org.antlr.v4.runtime.tree.ParseTree;
-import org.antlr.v4.runtime.tree.TerminalNode;
-
-import edu.kit.dopler.model.NumberDecision;
-import edu.kit.dopler.model.StringDecision;
 import edu.kit.dopler.exceptions.InvalidCardinalityException;
 import edu.kit.dopler.io.antlr.resources.DoplerLexer;
-import edu.kit.dopler.io.antlr.resources.DoplerParser.CardinalityContext;
-import edu.kit.dopler.io.antlr.resources.DoplerParser.CsvFileContext;
-import edu.kit.dopler.io.antlr.resources.DoplerParser.DecisionTypeContext;
-import edu.kit.dopler.io.antlr.resources.DoplerParser.IdContext;
-import edu.kit.dopler.io.antlr.resources.DoplerParser.QuestionContext;
-import edu.kit.dopler.io.antlr.resources.DoplerParser.RangeContext;
-import edu.kit.dopler.model.BooleanDecision;
-import edu.kit.dopler.model.BooleanLiteralExpression;
-import edu.kit.dopler.model.DecisionValueCallExpression;
-import edu.kit.dopler.model.Dopler;
-import edu.kit.dopler.model.DoubleLiteralExpression;
-import edu.kit.dopler.model.Enumeration;
-import edu.kit.dopler.model.EnumerationDecision;
-import edu.kit.dopler.model.EnumerationLiteral;
-import edu.kit.dopler.model.GreatherThan;
-import edu.kit.dopler.model.IDecision;
-import edu.kit.dopler.model.IExpression;
-import edu.kit.dopler.model.LessThan;
+import edu.kit.dopler.io.antlr.resources.DoplerParser.*;
+import edu.kit.dopler.model.*;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Set;
+import org.antlr.v4.runtime.CharStreams;
+import org.antlr.v4.runtime.Token;
+import org.antlr.v4.runtime.tree.TerminalNode;
 
+/**
+ * First pass: creates all decisions with their types, ranges and cardinalities.
+ * Rules and visibility conditions are attached by {@link DoplerExpressionParser}.
+ */
 public class DoplerDecisionCreator extends DecisionParserBase {
-	
-	private boolean csvFile = false;
-	
-	public DoplerDecisionCreator(String name){
-		dopler = new Dopler();
-		dopler.setName(name);
-	}
-	
-	@Override
-	public void enterCsvFile(CsvFileContext ctx) {
-		csvFile = true;
-	}
-	
-	@Override
-	public void enterId(IdContext ctx) {
-		if ((matchesColumn(ctx, column_ID) && ctx.IDENTIFIER() != null) || !csvFile) {
-			currentID = ctx.IDENTIFIER().getText();
-		} 
-	}
 
-	@Override
-	public void enterCardinality(CardinalityContext ctx) {
-		IDecision<?> currentDecision = findDecisionByID(currentID);
-		List<TerminalNode> cardinals = ctx.DoubleLiteralExpression();
-		if (cardinals.size() >= 2) {
-			if(currentDecision instanceof EnumerationDecision)
-			{
-				EnumerationDecision enumerationDecision = (EnumerationDecision) currentDecision;
-				try {
-					enumerationDecision.setCardinality(Integer.parseInt(cardinals.get(0).getText()), Integer.parseInt(cardinals.get(1).getText()));
-				} catch (NumberFormatException e) {
-					e.printStackTrace();
-				} catch (InvalidCardinalityException e) {
-					e.printStackTrace();
-				}
-			}
-		}
-	}
-	
+    /** Token types that {@code decisionName} in the grammar accepts as a reference. */
+    private static final Set<Integer> REFERENCEABLE_TOKENS = Set.of(
+            DoplerLexer.IDENTIFIER,
+            DoplerLexer.TYPE_KEY,
+            DoplerLexer.RANGE_KEY,
+            DoplerLexer.CARDINALITY_KEY,
+            DoplerLexer.DOPLER_KEY,
+            DoplerLexer.NumberDecision,
+            DoplerLexer.EnumerationDecision,
+            DoplerLexer.BooleanDecision,
+            DoplerLexer.StringDecision);
 
-	@Override
-	public void enterQuestion(QuestionContext ctx) {
-		if (ctx.QUESTION() != null) {
-			currentQuestion = ctx.QUESTION().getSymbol().getText();
-		}
-	}
+    public DoplerDecisionCreator(String name) {
+        dopler = new Dopler();
+        dopler.setName(name);
+    }
 
-	@Override
-	public void enterRange(RangeContext ctx) {
-		IDecision<?> currentDecision = findDecisionByID(currentID);
-		switch (currentDecision.getDecisionType()) {
-		case BOOLEAN:
-			return;
-		case STRING:
-			// The same way as in NUMBER trough ValidityConditions
-			break;
-		case NUMBER:
-			List<TerminalNode> AllExpressions = ctx.DoubleLiteralExpression();
-			Set<IExpression> currentValidityConditions = new HashSet<>();
-			NumberDecision numberDecision = (NumberDecision) currentDecision;
-			if (AllExpressions.size() % 2 == 0) {
-				for (int i = 0; i < AllExpressions.size(); i += 2) {
-					TerminalNode left = ctx.DoubleLiteralExpression(i);
-					TerminalNode right = ctx.DoubleLiteralExpression(i + 1);
-					currentValidityConditions
-							.add(new GreatherThan(new DoubleLiteralExpression(Double.parseDouble(left.getText()) - 1),
-									new DecisionValueCallExpression(currentDecision)));
-					currentValidityConditions
-							.add(new LessThan(new DoubleLiteralExpression(Double.parseDouble(right.getText()) + 1),
-									new DecisionValueCallExpression(currentDecision)));
-				}
-			}
-			numberDecision.setValidityConditions(currentValidityConditions);
-			break;
-		case ENUM:
-			List<ParseTree> children = ctx.children;
-			List<TerminalNode> leafs = new ArrayList<>();
-			for (ParseTree child : children) {
-				leafs.addAll(getAllTerminalNodes(child));
-			}
+    @Override
+    public void exitDocument(DocumentContext ctx) {
+        for (DoplerRow row : DoplerRow.collect(ctx, dopler.getName())) {
+            createDecision(row);
+        }
+    }
 
-			Set<EnumerationLiteral> enumerationLiterals = new HashSet<>();
-			String currentLiteral = "";
-			for (int i = 0; i < leafs.size(); i++) {
-				if (leafs.get(i).getSymbol().getType() == DoplerLexer.PIPE) {
-					enumerationLiterals.add(new EnumerationLiteral(currentLiteral));
-					currentLiteral = "";
-				} else {
-					currentLiteral += leafs.get(i).getSymbol().getText();
-				}
-			}
-			enumerationLiterals.add(new EnumerationLiteral(currentLiteral));
-			Enumeration enumeration = new Enumeration(enumerationLiterals);
-			EnumerationDecision enumerationDecision = (EnumerationDecision) currentDecision;
-			enumerationDecision.setEnumeration(enumeration);
-			dopler.addEnum(enumeration);
-		}
-	}
+    private void createDecision(DoplerRow row) {
+        checkId(row);
+        String id = row.id;
+        String question = rawText(row.question);
+        String type = row.type == null ? "" : row.type.getText();
 
-	@Override
-	public void enterDecisionType(DecisionTypeContext ctx) {
-		for (ParseTree child : ctx.children) {
-			if (child instanceof TerminalNode) {
-				TerminalNode node = (TerminalNode) child;
-				switch (node.getSymbol().getType()) {
-				case DoplerLexer.NumberDecision:
-					dopler.addDecision(new NumberDecision(currentID, currentQuestion, currentDescription, new BooleanLiteralExpression(true) , new HashSet<>(), new HashSet<>()));
-					break;
-				case DoplerLexer.EnumerationDecision:
-					dopler.addDecision(new EnumerationDecision(currentID, currentQuestion, currentDescription, new BooleanLiteralExpression(true), new HashSet<>(), null, 1, 1));
-					break;
-				case DoplerLexer.BooleanDecision:
-					dopler.addDecision(new BooleanDecision(currentID, currentQuestion, currentDescription, new BooleanLiteralExpression(true), new HashSet<>()));
-					break;
-				case DoplerLexer.StringDecision:
-					dopler.addDecision(new StringDecision(currentID, currentQuestion, currentDescription, new BooleanLiteralExpression(true), new HashSet<>(), new HashSet<>()));
-					break;
-				}
-			}
-		}
-	}
+        IDecision<?> decision =
+                switch (type) {
+                    case "Boolean" ->
+                        new BooleanDecision(
+                                id, question, "", new BooleanLiteralExpression(true), new LinkedHashSet<>());
+                    case "Double", "Number" ->
+                        new NumberDecision(
+                                id,
+                                question,
+                                "",
+                                new BooleanLiteralExpression(true),
+                                new LinkedHashSet<>(),
+                                new LinkedHashSet<>());
+                    case "String" ->
+                        new StringDecision(
+                                id,
+                                question,
+                                "",
+                                new BooleanLiteralExpression(true),
+                                new LinkedHashSet<>(),
+                                new LinkedHashSet<>());
+                    case "Enumeration" ->
+                        new EnumerationDecision(
+                                id,
+                                question,
+                                "",
+                                new BooleanLiteralExpression(true),
+                                new LinkedHashSet<>(),
+                                null,
+                                1,
+                                1);
+                    default ->
+                        throw error(
+                                row.type != null ? row.type : row.origin,
+                                "decision '%s' has %s; expected Boolean, Double, Number, String or Enumeration",
+                                id,
+                                type.isEmpty() ? "no type" : "unknown type '" + type + "'");
+                };
 
+        if (decision instanceof EnumerationDecision enumerationDecision) {
+            setEnumeration(row, enumerationDecision);
+            setCardinality(row, enumerationDecision);
+        } else if (decision instanceof NumberDecision numberDecision) {
+            setNumberRange(row, numberDecision);
+        }
+        dopler.addDecision(decision);
+    }
+
+    /**
+     * The ID must be unique and must be a single token that can be referenced in
+     * expressions. IDs such as {@code true}, {@code if} or {@code allow} cannot.
+     */
+    private void checkId(DoplerRow row) {
+        if (row.id.isEmpty()) {
+            throw error(row.origin, "decision without ID");
+        }
+        List<? extends Token> tokens = new DoplerLexer(CharStreams.fromString(row.id)).getAllTokens();
+        if (tokens.size() != 1 || !REFERENCEABLE_TOKENS.contains(tokens.get(0).getType())) {
+            throw error(row.idCtx, "'%s' cannot be used as a decision ID (reserved word or not an identifier)", row.id);
+        }
+        if (findDecisionByID(row.id) != null) {
+            throw error(row.idCtx, "duplicate decision ID '%s'", row.id);
+        }
+    }
+
+    private void setEnumeration(DoplerRow row, EnumerationDecision decision) {
+        Set<EnumerationLiteral> literals = new LinkedHashSet<>();
+        Set<String> names = new LinkedHashSet<>();
+        StringBuilder current = new StringBuilder();
+        List<TerminalNode> leafs = row.range == null ? List.of() : getAllTerminalNodes(row.range);
+        for (int i = 0; i <= leafs.size(); i++) {
+            if (i == leafs.size() || leafs.get(i).getSymbol().getType() == DoplerLexer.PIPE) {
+                String name = normalizeLiteral(current.toString());
+                if (name.isEmpty()) {
+                    throw error(
+                            row.range != null ? row.range : row.origin,
+                            "enumeration '%s' has an empty literal",
+                            row.id);
+                }
+                if (!names.add(name)) {
+                    throw error(row.range, "enumeration '%s' has the literal '%s' twice", row.id, name);
+                }
+                literals.add(new EnumerationLiteral(name));
+                current.setLength(0);
+            } else {
+                current.append(leafs.get(i).getText());
+            }
+        }
+        Enumeration enumeration = new Enumeration(literals);
+        decision.setEnumeration(enumeration);
+        dopler.addEnum(enumeration);
+    }
+
+    private void setCardinality(DoplerRow row, EnumerationDecision decision) {
+        if (row.cardinality == null || row.cardinality.getText().isEmpty()) {
+            return; // default 1:1
+        }
+        CardinalityContext cardinality =
+                row.cardinality instanceof CardinalityContext c ? c : ((FieldContext) row.cardinality).cardinality();
+        if (cardinality == null) {
+            throw error(row.cardinality, "invalid cardinality '%s' of '%s'", row.cardinality.getText(), row.id);
+        }
+        try {
+            decision.setCardinality(
+                    Integer.parseInt(cardinality.DoubleLiteralExpression(0).getText()),
+                    Integer.parseInt(cardinality.DoubleLiteralExpression(1).getText()));
+        } catch (NumberFormatException | InvalidCardinalityException e) {
+            throw error(row.cardinality, "invalid cardinality '%s' of '%s': %s", cardinality.getText(), row.id, e);
+        }
+    }
+
+    private void setNumberRange(DoplerRow row, NumberDecision decision) {
+        if (row.range == null) {
+            return;
+        }
+        List<TerminalNode> bounds = getAllTerminalNodes(row.range).stream()
+                .filter(t -> t.getSymbol().getType() == DoplerLexer.DoubleLiteralExpression)
+                .toList();
+        Set<IExpression> conditions = new LinkedHashSet<>();
+        if (bounds.size() % 2 == 0) {
+            for (int i = 0; i < bounds.size(); i += 2) {
+                double left = Double.parseDouble(bounds.get(i).getText());
+                double right = Double.parseDouble(bounds.get(i + 1).getText());
+                // same range conditions as the previous parser of this branch, so the encoding is unchanged
+                conditions.add(new GreatherThan(
+                        new DoubleLiteralExpression(left - 1), new DecisionValueCallExpression(decision)));
+                conditions.add(new LessThan(
+                        new DoubleLiteralExpression(right + 1), new DecisionValueCallExpression(decision)));
+            }
+        }
+        decision.setValidityConditions(conditions);
+    }
 }

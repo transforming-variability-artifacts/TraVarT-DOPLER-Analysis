@@ -6,7 +6,7 @@
  * with this file, You can obtain one at
  * https://mozilla.org/MPL/2.0/.
  *
- * Contributors: 
+ * Contributors:
  * 	@author David Kowal
  * 	@author Kevin Feichtinger
  *
@@ -35,12 +35,12 @@ jsonValue
     ;
 
 jsonObject
-    : DQ id DQ COLON LBRACE (jsonPair COMMA?)* RBRACE
+    : DQ jsonId DQ COLON LBRACE (jsonPair COMMA?)* RBRACE
     | LBRACE RBRACE
     ;
 
 jsonPair
-    : QUESTION_KEY DQ (question | DQ DQ | ) DQ
+    : QUESTION_KEY DQ (question | DQ DQ | jsonText) DQ
     | DQ TYPE_KEY DQ COLON DQ (decisionType | DQ DQ | ) DQ
     | DQ RANGE_KEY DQ COLON DQ (range | DQ DQ | ) DQ
     | DQ CARDINALITY_KEY DQ COLON DQ (cardinality | DQ DQ | ) DQ
@@ -48,6 +48,11 @@ jsonPair
     | DQ VISIBLE_RELEVANT_KEY DQ COLON DQ (decisionVisibilityCallExpression | DQ DQ | ) DQ
     ;
 
+
+// Any text up to the closing quote, e.g. a question that does not end with '?'
+jsonText
+    : (~DQ)*
+    ;
 
 // Parsing Rules
 
@@ -91,6 +96,25 @@ id
     : IDENTIFIER
     ;
 
+jsonId
+    : decisionName
+    ;
+
+// Name of a decision in a reference. Besides plain identifiers, this admits the
+// header and type keywords, so that decisions such as "Cardinality" or "Type"
+// can be referenced in rules and visibility conditions.
+decisionName
+    : IDENTIFIER
+    | TYPE_KEY
+    | RANGE_KEY
+    | CARDINALITY_KEY
+    | DOPLER_KEY
+    | NumberDecision
+    | EnumerationDecision
+    | BooleanDecision
+    | StringDecision
+    ;
+
 cardinality
     : DoubleLiteralExpression COLON DoubleLiteralExpression
     ;
@@ -110,7 +134,7 @@ rangeItem
     : IDENTIFIER
     | specialCharacter
     | expression
-    | subrange 
+    | subrange
     | cardinality
     | QUESTION
     | header
@@ -126,74 +150,25 @@ subrange
 
 // Expressions
 expression
-    : unaryExpression
-    | literalExpression
-    | isTaken
-    | decisionValueCallExpression
-    | binaryExpression
+    : LPAREN expression RPAREN              # parenthesizedExpression
+    | NOT expression                        # unaryExpression
+    | ISTAKEN LPAREN decisionName RPAREN      # isTaken
+    | GETVALUE LPAREN decisionName RPAREN     # decisionValueCallExpression
+    | expression (EQUALS | SET) expression  # equalityExpression
+    | expression GREATER_THAN expression    # greaterThanExpression
+    | expression LESS_THAN expression       # lessThanExpression
+    | expression GREATER_EQUALS expression  # greaterEqualsExpression
+    | expression LESS_EQUALS expression     # lessEqualsExpression
+    | expression AND expression             # andExpression
+    | expression OR expression              # orExpression
+    | expression XOR expression             # xorExpression
+    | literalExpression                     # primaryLiteral
+    | decisionName                          # decisionValueCallExpression
     ;
 
-unaryExpression
-    : NOT expression
-    | NOT EnumerationLiteralExpression
-    ;
-
+// Re-add this rule so DoplerExpressionParser.java still finds the class
 decisionVisibilityCallExpression
-    : expression (( AND | OR | EQUALS | GREATER_THAN | LESS_THAN ) expression)*
-    | expression
-    ;
-
-isTaken
-    : ISTAKEN LPAREN IDENTIFIER RPAREN
-    ;
-
-decisionValueCallExpression
-    : GETVALUE LPAREN IDENTIFIER RPAREN
-    | IDENTIFIER
-    ;
-
-// Binary Expressions
-binaryExpression
-    :  andExpression
-    |  orExpression
-    |  xorExpression
-    |  equalityExpression
-    |  greaterThanExpression
-    |  lessThanExpression
-    |  greaterEqualsExpression
-    |  lessEqualsExpression
-    ;
-
-andExpression
-    : LPAREN expression AND expression RPAREN
-    ;
-
-orExpression
-    : LPAREN expression OR expression RPAREN
-    ;
-
-xorExpression
-    : LPAREN expression XOR expression RPAREN
-    ;
-
-equalityExpression
-    : LPAREN expression (EQUALS | SET) expression RPAREN
-    ;
-
-greaterThanExpression
-    : LPAREN expression GREATER_THAN expression RPAREN
-    ;
-
-lessThanExpression
-    : LPAREN expression LESS_THAN expression RPAREN
-    ;
-
-greaterEqualsExpression
-    : LPAREN expression GREATER_EQUALS expression RPAREN
-    ;
-
-lessEqualsExpression
-    : LPAREN expression LESS_EQUALS expression RPAREN
+    : expression
     ;
 
 // Literal Expressions
@@ -233,7 +208,7 @@ decisionType
 drule
     : DQ drule DQ
     | drule drule
-    | IF LPAREN? expression RPAREN? LBRACE (action SEMICOLON?)+ RBRACE 
+    | IF LPAREN? expression RPAREN? LBRACE (action SEMICOLON?)+ RBRACE
     ;
 
 action
@@ -247,12 +222,12 @@ valueRestrictionAction
     ;
 
 allows
-    : ALLOW LPAREN IDENTIFIER RPAREN
+    : ALLOW LPAREN decisionName RPAREN
     | ALLOW LPAREN EnumerationLiteralExpression RPAREN
     ;
 
 disallows
-    : DISALLOW LPAREN IDENTIFIER RPAREN
+    : DISALLOW LPAREN decisionName RPAREN
     | DISALLOW LPAREN EnumerationLiteralExpression RPAREN
     ;
 
@@ -264,17 +239,17 @@ enForce
     ;
 
 enumEnForce
-    : IDENTIFIER SET (rangeItem)*
+    : decisionName SET (rangeItem)*
     ;
 
 stringEnForce
-    : IDENTIFIER SET StringLiteralExpression
+    : decisionName SET StringLiteralExpression
     ;
 
 booleanEnForce
-    : IDENTIFIER SET BooleanLiteralExpression
+    : decisionName SET BooleanLiteralExpression
     ;
 
 doubleEnForce
-    : IDENTIFIER SET DoubleLiteralExpression
+    : decisionName SET DoubleLiteralExpression
     ;

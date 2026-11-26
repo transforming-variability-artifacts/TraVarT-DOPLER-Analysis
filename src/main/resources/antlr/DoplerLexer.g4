@@ -6,7 +6,7 @@
  * with this file, You can obtain one at
  * https://mozilla.org/MPL/2.0/.
  *
- * Contributors: 
+ * Contributors:
  * 	@author David Kowal
  * 	@author Kevin Feichtinger
  *
@@ -111,6 +111,7 @@ DoubleLiteralExpression
 
 EnumerationLiteralExpression
     : IDENTIFIER '.' IDENTIFIER
+    | IDENTIFIER '.' '\'' ~['\r\n;"|]+ '\''   // D.'literal with spaces'
     ;
 
 StringLiteralExpression
@@ -124,13 +125,14 @@ StringDecision
 
 NumberDecision
     : 'Double'
+    | 'Number'
     ;
 
 EnumerationDecision
     : ENUMERATION
     ;
-ENUMERATION  
-    : 'Enumeration' 
+ENUMERATION
+    : 'Enumeration'
     ;
 
 BooleanDecision
@@ -144,4 +146,4 @@ SPECIAL_CHAR
 IDENTIFIER
     : [a-zA-Z0-9_*][a-zA-Z0-9_*]*
     | [a-zA-Z_*][a-zA-Z-*]*
-    ; 
+    ;

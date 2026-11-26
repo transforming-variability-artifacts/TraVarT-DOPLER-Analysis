@@ -81,6 +81,5 @@ IDENTIFIER=52
 ';'=38
 '"'=39
 'String'=46
-'Double'=47
 'Enumeration'=49
 'Boolean'=50

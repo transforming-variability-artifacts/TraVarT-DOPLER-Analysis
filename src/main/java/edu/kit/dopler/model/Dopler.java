@@ -29,6 +29,10 @@ public class Dopler {
         this.name = name;
     }
 
+    public String getName() {
+        return name;
+    }
+
     public Dopler() {
     	this(new HashSet<>(), new HashSet<>(), new HashSet<>(), "");
     }
