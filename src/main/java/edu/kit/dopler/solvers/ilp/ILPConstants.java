@@ -17,7 +17,7 @@ public final class ILPConstants {
     public static final String TAKEN_SUFFIX = "_TAKEN";
     public static final String VALUE_SUFFIX = "_VALUE";
 
-    public static final double EPSILON = 1e-6;
+    public static final double EPSILON = 1e-7; // Used for floating-point comparisons and default solver tolerance
     // Seems to at least work for all test cases
     public static final double FALLBACK_BIG_M = 10000.0;
 
