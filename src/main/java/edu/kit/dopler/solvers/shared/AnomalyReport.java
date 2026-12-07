@@ -21,7 +21,9 @@ import java.util.List;
  * <ul>
  * <li><b>Dead Decision:</b> A decision that can never be taken in any valid configuration.</li>
  * <li><b>False Optional Decision:</b> A decision marked as optional, but constraints force it to always be taken (mandatory).</li>
- * <li><b>Dead Value:</b> A specific option within a decision that can never be selected without violating constraints.</li>
+ * <li><b>Dead Value:</b> A specific option within a decision that can never be selected without violating constraints.
+ * For number decisions with a bounded range, dead values are maximal dead values or intervals ({@link NumberSegment});
+ * number decisions without a range get no dead values.</li>
  * <li><b>False Optional Value:</b> A decision that has multiple choices, but constraints force exactly one value.</li>
  * </ul>
  */

@@ -21,9 +21,11 @@ import edu.kit.dopler.model.expressions.IExpression;
 import edu.kit.dopler.model.values.AbstractValue;
 import edu.kit.dopler.model.values.DoubleValue;
 import edu.kit.dopler.model.values.IValue;
+import edu.kit.dopler.solvers.shared.NumberRangeAnalysis;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 
 public final class NumberDecision extends ValueDecision<Double> {
@@ -58,13 +60,21 @@ public final class NumberDecision extends ValueDecision<Double> {
     @Override
     public void createCpDecisionVariables(
             CpModel model, Map<IDecision<?>, List<IntVar>> decisionVars, Map<IDecision<?>, Literal> isTakenVars) {
-        IntVar intVar = model.newIntVar(0, 1_000_000, this.getDisplayId());
-        // normally, one should use Long min/max values as bounds here, but the solver
-        // can't handle that.
-        // This problem could only be solved if the range is parsed directly and
-        // available here as double variables.
-        // But that is against the dopler metamodel, since the range constraints are
-        // modeled as validityConditions.
+        // Normally, one should use Long min/max values as bounds here, but the solver can't handle that.
+        // Without a range, the domain is [0, 1_000_000] (scaled: [0, 100]). With a bounded range (read from the
+        // validity conditions), the domain covers the range, so that values above 100 are representable. The standard
+        // value of an untaken decision must stay inside the domain.
+        long lower = 0;
+        long upper = 1_000_000;
+        Optional<NumberRangeAnalysis.NumberRange> range = NumberRangeAnalysis.rangeOf(this);
+        if (range.isPresent()) {
+            lower = Math.min(CpUtils.scaleDoubleToLong(range.get().lower().doubleValue()), 0L);
+            upper = Math.max(CpUtils.scaleDoubleToLong(range.get().upper().doubleValue()), 0L);
+            long standard = CpUtils.scaleDoubleToLong(this.standardValue);
+            lower = Math.min(lower, standard);
+            upper = Math.max(upper, standard);
+        }
+        IntVar intVar = model.newIntVar(lower, upper, this.getDisplayId());
 
         decisionVars.put(this, List.of(intVar));
     }

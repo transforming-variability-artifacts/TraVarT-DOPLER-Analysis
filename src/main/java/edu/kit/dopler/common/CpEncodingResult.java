@@ -17,7 +17,10 @@ import edu.kit.dopler.model.basic.EnumerationLiteral;
 import edu.kit.dopler.model.decisions.Decision;
 import edu.kit.dopler.model.decisions.EnumerationDecision;
 import edu.kit.dopler.model.decisions.IDecision;
+import edu.kit.dopler.model.decisions.NumberDecision;
 import edu.kit.dopler.solvers.shared.AnomalyReport;
+import edu.kit.dopler.solvers.shared.NumberRangeAnalysis;
+import edu.kit.dopler.solvers.shared.NumberSegment;
 import edu.kit.dopler.solvers.shared.ValueAnomaly;
 import java.util.*;
 import java.util.function.ToLongFunction;
@@ -29,7 +32,8 @@ import org.slf4j.LoggerFactory;
  * Represents the result of encoding a DOPLER model in a constraint programming
  * (CP) model. Provides functionalities to check satisfiability, print
  * configurations, calculate the total number of solutions, and perform anomaly
- * analyses.
+ * analyses. Number decisions with a bounded range are checked for dead values
+ * with {@link NumberRangeAnalysis}.
  */
 public final class CpEncodingResult {
     private static final int MAX_SOLUTION_COUNT = 20_000;
@@ -265,8 +269,8 @@ public final class CpEncodingResult {
                     }
                 } else if (d.getDecisionType() == Decision.DecisionType.NUMBER) {
                     IntVar valVar = vars.getFirst();
-                    if (solver.solve(testDead) == CpSolverStatus.FEASIBLE
-                            || solver.solve(testDead) == CpSolverStatus.OPTIMAL) {
+                    CpSolverStatus status = solver.solve(testDead);
+                    if (status == CpSolverStatus.FEASIBLE || status == CpSolverStatus.OPTIMAL) {
 
                         long val = solver.value(valVar);
 
@@ -274,8 +278,33 @@ public final class CpEncodingResult {
                         CpModel tm1 = testDead.getClone();
                         tm1.addDifferent(valVar, val);
                         if (solver.solve(tm1) == CpSolverStatus.INFEASIBLE) {
-                            falseOptionalValues.add(new ValueAnomaly(d, val));
+                            falseOptionalValues.add(
+                                    ValueAnomaly.ofNumber(d, NumberSegment.point(CpUtils.scaleLongToDouble(val))));
                         }
+                    }
+
+                    // Bounded range: check every breakpoint and every interval between breakpoints for dead values.
+                    List<NumberSegment> dead =
+                            NumberRangeAnalysis.deadSegments(isTakenVars.keySet(), (NumberDecision) d, segment -> {
+                                CpModel tm = testDead.getClone();
+                                switch (segment) {
+                                    case NumberRangeAnalysis.Point p ->
+                                        tm.addEquality(
+                                                valVar,
+                                                CpUtils.scaleDoubleToLong(
+                                                        p.value().doubleValue()));
+                                    case NumberRangeAnalysis.Open o ->
+                                        tm.addLinearConstraint(
+                                                valVar,
+                                                CpUtils.scaleDoubleToLong(
+                                                        o.checkLower().doubleValue()),
+                                                CpUtils.scaleDoubleToLong(
+                                                        o.checkUpper().doubleValue()));
+                                }
+                                return new CpSolver().solve(tm) == CpSolverStatus.INFEASIBLE;
+                            });
+                    for (NumberSegment segment : dead) {
+                        deadValues.add(ValueAnomaly.ofNumber(d, segment));
                     }
                 }
             }

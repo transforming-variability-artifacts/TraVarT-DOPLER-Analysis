@@ -272,7 +272,7 @@ public final class ILPLogic {
      * When z = 0 (forces x != y):
      * Requires an auxiliary boolean 'b' to denote direction (x > y or x < y):
      * 3. x - y - M*z - M*b >= EPSILON - M      (if b=1, x < y. if b=0, x > y)
-     * 4. x - y + M*z - M*b <= M - EPSILON
+     * 4. x - y - M*z + M*b <= M - EPSILON      (if z=0 and b=1: x - y <= -EPSILON)
      * @param ctx The ILP Context.
      * @param x   The left numerical variable.
      * @param y   The right numerical variable.
@@ -280,6 +280,13 @@ public final class ILPLogic {
      * @return A boolean auxiliary variable 'z' that is 1 if x == y.
      */
     public static MPVariable numericEquals(ILPContext ctx, MPVariable x, MPVariable y, double M) {
+        // Encode each unordered pair only once, in a fixed orientation. Besides keeping the model small, this avoids
+        // mirrored copies (x - y and y - x) of the same big-M rows: CBC (OR-Tools 9.14) wrongly reports such models
+        // as INFEASIBLE, e.g. for "0 == x" from a range and "x == 0" from the standard value.
+        return ctx.numericEquality(x, y, (first, second) -> encodeNumericEquals(ctx, first, second, M));
+    }
+
+    private static MPVariable encodeNumericEquals(ILPContext ctx, MPVariable x, MPVariable y, double M) {
         MPVariable z = ctx.createAuxBoolVar("num_eq"); // z = 1 if x == y
         MPVariable b = ctx.createAuxBoolVar("num_eq_aux"); // Direction if x != y
 
@@ -304,8 +311,8 @@ public final class ILPLogic {
         MPConstraint c4 = ctx.solver().makeConstraint(-MPSolver.infinity(), M - ILPConstants.EPSILON);
         c4.setCoefficient(x, 1);
         c4.setCoefficient(y, -1);
-        c4.setCoefficient(z, M);
-        c4.setCoefficient(b, -M);
+        c4.setCoefficient(z, -M);
+        c4.setCoefficient(b, M);
 
         return z;
     }

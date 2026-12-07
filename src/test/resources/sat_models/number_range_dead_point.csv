@@ -1,0 +1,3 @@
+ID;Question;Type;Range;Cardinality;Constraint/Rule;Visible/relevant if
+x;none;Double;0-100;;"if (x == 25) {y = 5;}";true
+y;none;Double;0-1;;;true

@@ -29,6 +29,9 @@ public final class ILPContext implements AutoCloseable {
     // Constant pooling
     private final Map<Double, MPVariable> constants = new HashMap<>();
 
+    // Pooling of numeric equalities: one indicator per unordered variable pair (see ILPLogic.numericEquals)
+    private final Map<List<Integer>, MPVariable> numericEqualities = new HashMap<>();
+
     private final Map<IDecision<?>, List<MPVariable>> isTakenConditions = new HashMap<>();
     private int auxCounter = 0;
 
@@ -115,6 +118,31 @@ public final class ILPContext implements AutoCloseable {
     public MPVariable getCoreVar(String name) {
         if (coreBoolVars.containsKey(name)) return coreBoolVars.get(name);
         return coreRealVars.get(name);
+    }
+
+    /**
+     * Returns the pooled indicator for {@code x == y}, creating it on first use. The pair is unordered: {@code x == y}
+     * and {@code y == x} share one indicator.
+     *
+     * @param x       One numerical variable.
+     * @param y       The other numerical variable.
+     * @param factory Creates the indicator for the given (canonically ordered) pair.
+     * @return The indicator variable.
+     */
+    public MPVariable numericEquality(
+            MPVariable x, MPVariable y, java.util.function.BinaryOperator<MPVariable> factory) {
+        MPVariable first = x.index() <= y.index() ? x : y;
+        MPVariable second = first == x ? y : x;
+        return numericEqualities.computeIfAbsent(
+                List.of(first.index(), second.index()), key -> factory.apply(first, second));
+    }
+
+    /**
+     * @param v A variable of this context.
+     * @return Whether {@code v} is the value variable of a number decision.
+     */
+    public boolean isCoreRealVar(MPVariable v) {
+        return coreRealVars.get(v.name()) == v;
     }
 
     /**

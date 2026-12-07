@@ -18,13 +18,16 @@ import edu.kit.dopler.model.basic.EnumerationLiteral;
 import edu.kit.dopler.model.decisions.Decision;
 import edu.kit.dopler.model.decisions.EnumerationDecision;
 import edu.kit.dopler.model.decisions.IDecision;
+import edu.kit.dopler.model.decisions.NumberDecision;
 import edu.kit.dopler.solvers.ilp.ILPConstants;
 import edu.kit.dopler.solvers.ilp.ILPContext;
 import edu.kit.dopler.solvers.ilp.utils.ILPLogic;
+import edu.kit.dopler.solvers.shared.NumberRangeAnalysis;
 import edu.kit.dopler.solvers.shared.SolverUtils;
 import edu.kit.dopler.solvers.shared.encoders.AbstractGlobalConstraintEncoder;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 
 public final class ILPGlobalConstraintEncoder extends AbstractGlobalConstraintEncoder<ILPContext> {
 
@@ -44,9 +47,19 @@ public final class ILPGlobalConstraintEncoder extends AbstractGlobalConstraintEn
 
             switch (decision.getDecisionType()) {
                 case BOOLEAN -> ctx.createCoreBoolVar(baseName + ILPConstants.VALUE_SUFFIX);
-                case NUMBER ->
-                    ctx.createCoreNumVar(
-                            baseName + ILPConstants.VALUE_SUFFIX, -MPSolver.infinity(), MPSolver.infinity(), false);
+                case NUMBER -> {
+                    // A bounded range gives finite variable bounds and therefore a small big-M. The standard value 0
+                    // of an untaken decision must stay inside the bounds.
+                    double lb = -MPSolver.infinity();
+                    double ub = MPSolver.infinity();
+                    Optional<NumberRangeAnalysis.NumberRange> range =
+                            NumberRangeAnalysis.rangeOf((NumberDecision) decision);
+                    if (range.isPresent()) {
+                        lb = Math.min(range.get().lower().doubleValue(), 0.0);
+                        ub = Math.max(range.get().upper().doubleValue(), 0.0);
+                    }
+                    ctx.createCoreNumVar(baseName + ILPConstants.VALUE_SUFFIX, lb, ub, false);
+                }
                 case STRING -> throw new UnsupportedOperationException("Strings are not supported in ILP.");
                 case ENUM -> {
                     EnumerationDecision enumDec = (EnumerationDecision) decision;

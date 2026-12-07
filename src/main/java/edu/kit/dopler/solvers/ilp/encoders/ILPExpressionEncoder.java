@@ -82,7 +82,7 @@ public final class ILPExpressionEncoder {
         MPVariable leftVar = encodeExpression(left, ctx);
         MPVariable rightVar = encodeExpression(right, ctx);
 
-        if (isBooleanBound(leftVar) && isBooleanBound(rightVar)) {
+        if (isBooleanBound(leftVar, ctx) && isBooleanBound(rightVar, ctx)) {
             return ILPLogic.equals(ctx, leftVar, rightVar);
         }
 
@@ -134,8 +134,9 @@ public final class ILPExpressionEncoder {
     /**
      * Helper method to identify if a variable is boolean.
      */
-    private static boolean isBooleanBound(MPVariable v) {
-        // No strict check because a boolean can also be bound to either 0 or 1
-        return v.lb() >= 0.0 && v.ub() <= 1.0;
+    private static boolean isBooleanBound(MPVariable v, ILPContext ctx) {
+        // No strict check because a boolean can also be bound to either 0 or 1.
+        // The value of a number decision is never boolean, even if its range lies within [0, 1].
+        return v.lb() >= 0.0 && v.ub() <= 1.0 && !ctx.isCoreRealVar(v);
     }
 }

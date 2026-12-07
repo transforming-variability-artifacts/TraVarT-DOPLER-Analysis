@@ -17,10 +17,13 @@ import edu.kit.dopler.model.basic.EnumerationLiteral;
 import edu.kit.dopler.model.decisions.Decision.DecisionType;
 import edu.kit.dopler.model.decisions.EnumerationDecision;
 import edu.kit.dopler.model.decisions.IDecision;
+import edu.kit.dopler.model.decisions.NumberDecision;
 import edu.kit.dopler.solvers.ilp.ILPConstants;
 import edu.kit.dopler.solvers.ilp.ILPContext;
 import edu.kit.dopler.solvers.ilp.encoders.ILPGlobalConstraintEncoder;
 import edu.kit.dopler.solvers.shared.AnomalyReport;
+import edu.kit.dopler.solvers.shared.NumberRangeAnalysis;
+import edu.kit.dopler.solvers.shared.NumberSegment;
 import edu.kit.dopler.solvers.shared.SolverUtils;
 import edu.kit.dopler.solvers.shared.ValueAnomaly;
 import java.util.ArrayList;
@@ -31,6 +34,7 @@ import org.slf4j.LoggerFactory;
 
 /**
  * Detects logical anomalies (False Optionals, Dead Decisions, and their values) using ILP constraints.
+ * Number decisions with a bounded range are checked for dead values with {@link NumberRangeAnalysis}.
  */
 public final class ILPAnomalityChecker {
 
@@ -145,11 +149,38 @@ public final class ILPAnomalityChecker {
                     double maxVal = valVar.solutionValue();
 
                     solver.objective().setCoefficient(valVar, 0.0);
+                    solver.objective().setMinimization();
 
                     // If the minimum possible value and maximum possible value are exactly the same,
                     // it must be chosen.
                     if (Math.abs(maxVal - minVal) < 1e-6) {
-                        falseOptionalValues.add(new ValueAnomaly(d, minVal));
+                        falseOptionalValues.add(ValueAnomaly.ofNumber(d, NumberSegment.point(minVal)));
+                    }
+
+                    // Bounded range: check every breakpoint and every interval between breakpoints for dead values.
+                    List<NumberSegment> dead =
+                            NumberRangeAnalysis.deadSegments(dopler.getDecisions(), (NumberDecision) d, segment -> {
+                                double oLb = valVar.lb();
+                                double oUb = valVar.ub();
+                                try {
+                                    switch (segment) {
+                                        case NumberRangeAnalysis.Point p -> {
+                                            valVar.setLb(p.value().doubleValue());
+                                            valVar.setUb(p.value().doubleValue());
+                                        }
+                                        case NumberRangeAnalysis.Open o -> {
+                                            valVar.setLb(o.checkLower().doubleValue());
+                                            valVar.setUb(o.checkUpper().doubleValue());
+                                        }
+                                    }
+                                    return solver.solve() == MPSolver.ResultStatus.INFEASIBLE;
+                                } finally {
+                                    valVar.setLb(oLb);
+                                    valVar.setUb(oUb);
+                                }
+                            });
+                    for (NumberSegment segment : dead) {
+                        deadValues.add(ValueAnomaly.ofNumber(d, segment));
                     }
                 }
             }

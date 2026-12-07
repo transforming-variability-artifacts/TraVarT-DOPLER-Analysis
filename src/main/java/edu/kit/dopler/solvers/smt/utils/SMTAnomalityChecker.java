@@ -15,22 +15,30 @@ import edu.kit.dopler.model.basic.EnumerationLiteral;
 import edu.kit.dopler.model.decisions.Decision.DecisionType;
 import edu.kit.dopler.model.decisions.EnumerationDecision;
 import edu.kit.dopler.model.decisions.IDecision;
+import edu.kit.dopler.model.decisions.NumberDecision;
 import edu.kit.dopler.solvers.shared.AnomalyReport;
+import edu.kit.dopler.solvers.shared.NumberRangeAnalysis;
+import edu.kit.dopler.solvers.shared.NumberSegment;
 import edu.kit.dopler.solvers.shared.SolverUtils;
 import edu.kit.dopler.solvers.shared.ValueAnomaly;
 import edu.kit.dopler.solvers.smt.SMTConstants;
 import edu.kit.dopler.solvers.smt.SMTContext;
 import edu.kit.dopler.solvers.smt.encoders.SMTGlobalConstraintEncoder;
+import java.math.BigDecimal;
+import java.math.BigInteger;
+import java.math.MathContext;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.sosy_lab.common.rationals.Rational;
 import org.sosy_lab.java_smt.api.*;
 import org.sosy_lab.java_smt.api.NumeralFormula.RationalFormula;
 
 /**
  * Detects logical anomalies within a DOPLER model using SMT constraints.
+ * Number decisions with a bounded range are checked for dead values with {@link NumberRangeAnalysis}.
  */
 public final class SMTAnomalityChecker {
 
@@ -143,9 +151,25 @@ public final class SMTAnomalityChecker {
                     if (val != null) {
                         RationalFormula valFormula = rfm.makeNumber(val.toString());
                         if (isUnsatUnderConstraint(prover, bfm.not(rfm.equal(valVar, valFormula)))) {
-                            falseOptionalValues.add(new ValueAnomaly(d, val));
+                            falseOptionalValues.add(ValueAnomaly.ofNumber(d, NumberSegment.point(toBigDecimal(val))));
                         }
                     }
+                }
+
+                // Bounded range: check every breakpoint and every interval between breakpoints for dead values.
+                List<NumberSegment> dead = NumberRangeAnalysis.deadSegments(
+                        dopler.getDecisions(), (NumberDecision) d, segment -> switch (segment) {
+                            case NumberRangeAnalysis.Point p ->
+                                isUnsatUnderConstraint(prover, rfm.equal(valVar, rfm.makeNumber(p.value())));
+                            case NumberRangeAnalysis.Open o ->
+                                isUnsatUnderConstraint(
+                                        prover,
+                                        bfm.and(
+                                                rfm.greaterOrEquals(valVar, rfm.makeNumber(o.checkLower())),
+                                                rfm.lessOrEquals(valVar, rfm.makeNumber(o.checkUpper()))));
+                        });
+                for (NumberSegment segment : dead) {
+                    deadValues.add(ValueAnomaly.ofNumber(d, segment));
                 }
             } else if (d.getDecisionType() == DecisionType.STRING) {
                 StringFormula valVar = (StringFormula) context.getVar(dName + SMTConstants.VALUE_SUFFIX);
@@ -176,6 +200,22 @@ public final class SMTAnomalityChecker {
         Collections.sort(deadValues);
         Collections.sort(falseOptionalValues);
         return new AnomalyReport(false, deadDecisions, falseOptionalDecisions, deadValues, falseOptionalValues);
+    }
+
+    /**
+     * Converts a numeric value evaluated by the SMT solver to a {@link BigDecimal}.
+     *
+     * @param value A {@link Rational}, {@link BigInteger}, {@link BigDecimal} or other {@link Number}.
+     * @return The value as {@link BigDecimal}.
+     */
+    private static BigDecimal toBigDecimal(Object value) {
+        return switch (value) {
+            case Rational r -> new BigDecimal(r.getNum()).divide(new BigDecimal(r.getDen()), MathContext.DECIMAL128);
+            case BigDecimal b -> b;
+            case BigInteger i -> new BigDecimal(i);
+            case Number n -> new BigDecimal(n.toString());
+            default -> new BigDecimal(value.toString());
+        };
     }
 
     /**

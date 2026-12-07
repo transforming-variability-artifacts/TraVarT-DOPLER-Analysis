@@ -1,0 +1,4 @@
+ID;Question;Type;Range;Cardinality;Constraint/Rule;Visible/relevant if
+x;none;Double;0-100;;"if (x > 10) {B = true;}if (x < 500) {B = true;}";true
+B;none;Boolean;true | false;;;true
+z;none;Boolean;true | false;;"if (z) {x = 30;}";x == 20
