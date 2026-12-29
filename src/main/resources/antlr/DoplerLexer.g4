@@ -29,15 +29,28 @@ lexer grammar DoplerLexer;
         }
         jsonFile = (la == '{');
     }
+
+    // True from the first rule of a cell to the end of the line. Texts in rules can contain any character.
+    private boolean inRule = false;
+
+    /** A rule with a text such as 'really?' is not a question. */
+    private boolean isQuestion() {
+        return !inRule && !getText().matches("(?s)if\\s*\\(.*|if\\s.*\\{.*");
+    }
+
+    /** Without this check, "if A" would be a name with a space. */
+    private boolean isName() {
+        return !getText().matches("(?s)(if|true|false|TRUE|FALSE)\\s.*");
+    }
 }
 
 CR        : { !jsonFile }? '\r';
-LF        : { !jsonFile }? '\n';
+LF        : { !jsonFile }? '\n' { inRule = false; };
 
-QUESTION_KEY : '"Question":';
+QUESTION_KEY : '"Question":' { inRule = false; };
 
 QUESTION
-    : (~[?\r\n;"])+ '?'   // everything except ? or \r or \n or ; followed by a ?
+    : (~[?\r\n;"])* '?' { isQuestion() }?  // everything except ? or \r or \n or ; followed by a ?
     ;
 
 TYPE_KEY : 'Type';
@@ -82,7 +95,7 @@ RPAREN       : ')' ;
 LBRACE       : '{' ;
 RBRACE       : '}' ;
 COLON        : ':' ;
-IF           : 'if' ;
+IF           : 'if' { inRule = true; };
 ANPERSAND   : '&' ;
 PERCENT      : '%' ;
 COMMA        : ',' ;
@@ -106,16 +119,17 @@ FALSE
 
 DoubleLiteralExpression
     : [0-9]+
-    | [0-9]+ '.' [0-9]+
+    | [0-9]+ '.' [0-9]+ ('E' '-'? [0-9]+)?
     ;
 
 EnumerationLiteralExpression
-    : IDENTIFIER '.' IDENTIFIER
-    | IDENTIFIER '.' '\'' ~['\r\n;"|]+ '\''   // D.'literal with spaces'
+    : NAME '.' NAME { isName() }?
+    | NAME '.' '\'' ~['\r\n;"|]+ '\'' { isName() }?   // D.'literal with spaces'
     ;
 
 StringLiteralExpression
-    : '\'' IDENTIFIER '\''
+    : '\'' NAME '\''
+    | { inRule }? '\'' ~['\r\n]* '\''   // any text, but only in rules: a range can contain a single quote
     ;
 
 // Decision Types
@@ -140,10 +154,20 @@ BooleanDecision
     ;
 
 SPECIAL_CHAR
-    : ~[a-zA-Z0-9\r\n\t ;|]  // Everything except, Whitespace, Semikolon, Pipe
+    : ~[\p{L}\p{N}\r\n\t ;|]  // Everything except, Whitespace, Semikolon, Pipe
     ;
 
 IDENTIFIER
-    : [a-zA-Z0-9_*][a-zA-Z0-9_*]*
-    | [a-zA-Z_*][a-zA-Z-*]*
+    : NAME { isName() }?
+    ;
+
+// One or more words, e.g. Water tank
+fragment NAME
+    : WORD ([ ]+ WORD)*
+    ;
+
+// A minus is only possible if the word is no number: 1-5 is a range
+fragment WORD
+    : [\p{N}]+
+    | [\p{N}]* [\p{L}_*#+] [\p{L}\p{N}_*#+-]*
     ;

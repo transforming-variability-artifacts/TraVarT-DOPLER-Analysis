@@ -192,7 +192,7 @@ stringLiteralExpression
     ;
 
 doubleLiteralExpression
-    : DoubleLiteralExpression
+    : MINUS? DoubleLiteralExpression
     ;
 
 
@@ -251,5 +251,5 @@ booleanEnForce
     ;
 
 doubleEnForce
-    : decisionName SET DoubleLiteralExpression
+    : decisionName SET doubleLiteralExpression
     ;

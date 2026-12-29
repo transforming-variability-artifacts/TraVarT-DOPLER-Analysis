@@ -19,6 +19,7 @@ import edu.kit.dopler.model.decisions.BooleanDecision;
 import edu.kit.dopler.model.decisions.EnumerationDecision;
 import edu.kit.dopler.model.decisions.IDecision;
 import edu.kit.dopler.model.decisions.NumberDecision;
+import edu.kit.dopler.model.decisions.StringDecision;
 import edu.kit.dopler.model.expressions.*;
 import edu.kit.dopler.model.values.BooleanValue;
 import edu.kit.dopler.model.values.DoubleValue;
@@ -27,7 +28,6 @@ import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
-import java.util.stream.Collectors;
 import org.antlr.v4.runtime.ParserRuleContext;
 import org.antlr.v4.runtime.tree.ParseTree;
 
@@ -43,6 +43,11 @@ import org.antlr.v4.runtime.tree.ParseTree;
 public class DoplerExpressionParser extends DecisionParserBase {
 
     private record LiteralRef(EnumerationDecision decision, EnumerationLiteral literal) {}
+
+    /** The first action that sets a string decision. */
+    private ParserRuleContext stringEnforce;
+
+    private boolean hasStringCondition;
 
     public DoplerExpressionParser(Dopler dopler) {
         this.dopler = dopler;
@@ -64,6 +69,14 @@ public class DoplerExpressionParser extends DecisionParserBase {
             for (DruleContext rule : collectRules(row.rules)) {
                 decision.addRule(buildRule(rule));
             }
+        }
+        if (stringEnforce != null && hasStringCondition) {
+            // String literals in conditions keep their quotes, StringEnforce values do not;
+            // the encoders would compare different strings. Reject until this is unified.
+            throw error(
+                    stringEnforce,
+                    "string enforce '%s' is not supported yet in a model that also compares strings",
+                    rawText(stringEnforce));
         }
     }
 
@@ -168,14 +181,28 @@ public class DoplerExpressionParser extends DecisionParserBase {
             return new NumberEnforce(
                     decision,
                     new DoubleValue(
-                            Double.parseDouble(d.DoubleLiteralExpression().getText())));
+                            Double.parseDouble(d.doubleLiteralExpression().getText())));
         }
         if (enforce.stringEnForce() != null) {
-            // String literals in conditions keep their quotes, StringEnforce values do not;
-            // the encoders would compare different strings. Reject until this is unified.
-            throw error(enforce, "string enforce '%s' is not supported yet", rawText(enforce));
+            return buildTextEnforce(enforce.stringEnForce());
         }
         return buildEnumEnforce(enforce.enumEnForce());
+    }
+
+    /** {@code T = 'some text'} sets a string decision, and {@code D = 'L'} enforces literal L of an enumeration. */
+    private IAction buildTextEnforce(StringEnForceContext ctx) {
+        IDecision<?> target = requireDecision(ctx.decisionName());
+        String text = ctx.StringLiteralExpression().getText();
+        if (target instanceof EnumerationDecision decision) {
+            return enumEnforce(ctx, decision, normalizeLiteral(text));
+        }
+        if (!(target instanceof StringDecision decision)) {
+            throw error(ctx, "'%s' assigns a text to a decision that is not a string decision", rawText(ctx));
+        }
+        if (stringEnforce == null) {
+            stringEnforce = ctx;
+        }
+        return new StringEnforce(decision, new StringValue(text.substring(1, text.length() - 1)));
     }
 
     /** {@code D = L}, {@code D = D.L} and {@code D = D.'L with spaces'} all enforce literal L of D. */
@@ -184,7 +211,9 @@ public class DoplerExpressionParser extends DecisionParserBase {
         if (!(target instanceof EnumerationDecision decision)) {
             throw error(ctx, "'%s' assigns a literal to a decision that is not an enumeration", rawText(ctx));
         }
-        String value = ctx.rangeItem().stream().map(ParseTree::getText).collect(Collectors.joining());
+        String value = ctx.rangeItem().isEmpty()
+                ? ""
+                : rawText(ctx.rangeItem().getFirst().getStart(), ctx.getStop());
         int dot = value.indexOf('.');
         if (dot > 0 && !value.startsWith("'")) {
             String owner = value.substring(0, dot);
@@ -194,7 +223,10 @@ public class DoplerExpressionParser extends DecisionParserBase {
             }
             value = value.substring(dot + 1);
         }
-        String name = normalizeLiteral(value);
+        return enumEnforce(ctx, decision, normalizeLiteral(value));
+    }
+
+    private IAction enumEnforce(ParserRuleContext ctx, EnumerationDecision decision, String name) {
         EnumerationLiteral literal = findLiteral(decision, name);
         if (literal == null) {
             throw error(ctx, "'%s' is not a literal of '%s'", name, decision.getDisplayId());
@@ -242,6 +274,7 @@ public class DoplerExpressionParser extends DecisionParserBase {
             return new BooleanLiteralExpression(Boolean.parseBoolean(ctx.getText()));
         }
         if (ctx.stringLiteralExpression() != null) {
+            hasStringCondition = true;
             return new StringLiteralExpression(ctx.getText());
         }
         return new DoubleLiteralExpression(Double.parseDouble(ctx.getText()));

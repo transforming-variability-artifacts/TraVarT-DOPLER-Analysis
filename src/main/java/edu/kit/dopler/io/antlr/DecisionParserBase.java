@@ -18,7 +18,9 @@ import edu.kit.dopler.model.decisions.EnumerationDecision;
 import edu.kit.dopler.model.decisions.IDecision;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import org.antlr.v4.runtime.ParserRuleContext;
+import org.antlr.v4.runtime.Token;
 import org.antlr.v4.runtime.misc.Interval;
 import org.antlr.v4.runtime.tree.ParseTree;
 import org.antlr.v4.runtime.tree.TerminalNode;
@@ -42,38 +44,49 @@ public abstract class DecisionParserBase extends DoplerParserBaseListener {
         if (decision.getEnumeration() == null) {
             return null;
         }
-        return decision.getEnumeration().getEnumerationLiterals().stream()
+        Set<EnumerationLiteral> literals = decision.getEnumeration().getEnumerationLiterals();
+        return literals.stream()
                 .filter(lit -> lit.getValue().equals(name))
                 .findFirst()
+                .or(() -> literals.stream()
+                        .filter(lit -> withoutBlanks(lit.getValue()).equals(withoutBlanks(name)))
+                        .findFirst())
                 .orElse(null);
+    }
+
+    private static String withoutBlanks(String name) {
+        return name.replaceAll("\\s+", "");
     }
 
     /**
      * Normalizes a literal name as written in a range, an enforce or a {@code D.L}
-     * reference: surrounding single quotes are removed and whitespace is dropped.
-     * Dropping whitespace keeps the names the parser has always produced for
-     * ranges (the lexer skips blanks), so {@code 'Water storage'} matches the
-     * range literal {@code Water storage}.
+     * reference: surrounding single quotes are removed, blanks inside the name stay.
+     * So {@code 'Water storage'} matches the range literal {@code Water storage}.
      */
     protected static String normalizeLiteral(String raw) {
         String name = raw.trim();
         if (name.length() >= 2 && name.startsWith("'") && name.endsWith("'")) {
             name = name.substring(1, name.length() - 1);
         }
-        return name.replaceAll("\\s+", "");
+        return name.trim();
     }
 
     /** The source text of a context including skipped whitespace, trimmed; "" for empty contexts. */
     static String rawText(ParserRuleContext ctx) {
-        if (ctx == null || ctx.start == null || ctx.stop == null) {
+        return ctx == null ? "" : rawText(ctx.start, ctx.stop);
+    }
+
+    /** The source text from the first to the last token including skipped whitespace, trimmed. */
+    static String rawText(Token first, Token last) {
+        if (first == null || last == null) {
             return "";
         }
-        int start = ctx.start.getStartIndex();
-        int stop = ctx.stop.getStopIndex();
+        int start = first.getStartIndex();
+        int stop = last.getStopIndex();
         if (start < 0 || stop < start) {
             return "";
         }
-        return ctx.start.getInputStream().getText(Interval.of(start, stop)).trim();
+        return first.getInputStream().getText(Interval.of(start, stop)).trim();
     }
 
     protected DoplerParseException error(ParserRuleContext ctx, String message, Object... args) {

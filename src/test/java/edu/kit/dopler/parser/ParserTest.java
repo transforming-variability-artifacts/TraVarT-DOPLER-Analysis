@@ -34,6 +34,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 public class ParserTest {
 
@@ -131,7 +132,7 @@ public class ParserTest {
                 .map(r -> r.getCondition().toString())
                 .toList();
         assertEquals(List.of("(getValue(O) = AI)", "(getValue(O) = Sensor)"), conditions);
-        assertEquals("[S = Waterstorage]", onlyRule(d, "M").getActions().toString());
+        assertEquals("[S = Water storage]", onlyRule(d, "M").getActions().toString());
     }
 
     // M5: Number is accepted as a type; a missing type is an error
@@ -186,6 +187,133 @@ public class ParserTest {
         assertParseError(HEADER + "A;A?;Boolean;;;;true\nA;A?;Boolean;;;;true\n", "duplicate decision ID 'A'");
         assertParseError(HEADER + "true;T?;Boolean;;;;true\n", "cannot be used as a decision ID");
         assertParseError(HEADER + "A;A?;Boolean;;;if (A) A = true;;true\n", "syntax error");
+    }
+
+    // Names as they are written by TraVarT
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "Car#",
+                "Radio#price#Attribute",
+                "Engine*",
+                "Water tank",
+                "Kconfig-Root",
+                "libstdc++",
+                "Tür",
+                "2G"
+            })
+    void nameOfDecision(String name) throws IOException {
+        Dopler d = parse(HEADER
+                + name + ";" + name + "?;Boolean;true | false;;\"if (" + name + " && !B) {B = true;}\";true\n"
+                + "B;B?;Boolean;true | false;;\"if (B) {" + name + " = true;}\";" + name + "\n");
+        assertEquals(
+                name, onlyRule(d, "B").getActions().iterator().next().toString().replace(" = true", ""));
+        assertEquals(
+                "(getValue(" + name + ") && !getValue(B))",
+                onlyRule(d, name).getCondition().toString());
+        assertEquals(
+                "getValue(" + name + ")",
+                decision(d, "B").getVisibilityCondition().toString());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"Car#", "Water tank", "two  blanks", "X-1", "libstdc++", "Tür", "2G"})
+    void nameOfLiteral(String name) throws IOException {
+        Dopler d = parse(HEADER
+                + "The tank#;T?;Enumeration;" + name + " | L;1:1;;true\n"
+                + "A;A?;Boolean;true | false;;\"if (A) {The tank# = " + name + ";}\";The tank#." + name + "\n");
+        assertEquals(
+                List.of(name, "L"),
+                ((EnumerationDecision) decision(d, "The tank#"))
+                        .getEnumeration().getEnumerationLiterals().stream()
+                                .map(l -> l.getValue())
+                                .toList());
+        assertEquals("[The tank# = " + name + "]", onlyRule(d, "A").getActions().toString());
+        assertEquals(
+                "(getValue(The tank#) = " + name + ")",
+                decision(d, "A").getVisibilityCondition().toString());
+    }
+
+    // Older files use the name without its blanks
+    @Test
+    void blanksInReferencesAreOptional() throws IOException {
+        Dopler d = parse(HEADER + "S;S?;Enumeration;Dust storage | Water storage;1:1;;true\n"
+                + "A;A?;Boolean;true | false;;\"if (A) {S = Waterstorage;}\";S.Duststorage\n");
+        assertEquals("[S = Water storage]", onlyRule(d, "A").getActions().toString());
+        assertEquals(
+                "(getValue(S) = Dust storage)",
+                decision(d, "A").getVisibilityCondition().toString());
+    }
+
+    @Test
+    void numbersInRules() throws IOException {
+        Dopler d = parse(HEADER + "N;N?;Double;;;;true\n"
+                + "A;A?;Boolean;true | false;;"
+                + "\"if (N > -5) {N = -1.0;}if (A) {N = 1.0E10;}if (!A) {N = 2.5E-7;}\";true\n");
+        List<Rule> rules = List.copyOf(decision(d, "A").getRules());
+        assertEquals("(getValue(N) > -5.0)", rules.get(0).getCondition().toString());
+        assertEquals(
+                List.of("[N = -1.0]", "[N = 1.0E10]", "[N = 2.5E-7]"),
+                rules.stream().map(r -> r.getActions().toString()).toList());
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "abc",
+                "two words",
+                "",
+                " a ",
+                "a.b",
+                "a = b",
+                "a (b)",
+                "a; b",
+                "{a}",
+                "a | b",
+                "a, b: c",
+                "really?",
+                "say \"hi\"",
+                "if (A) {B}",
+                "5",
+                "true",
+                "models/car.Kconfig"
+            })
+    void textInRule(String text) throws IOException {
+        String model = HEADER + "T;T?;String;;;;false\nU;U?;String;;;;false\n"
+                + "A;A?;Boolean;true | false;;"
+                + "\"if (A) {T = '" + text + "';U = '" + text + "';}if (!A) {T = 'x';}\";true\n";
+        Dopler d = parse(model);
+        Rule rule = decision(d, "A").getRules().iterator().next();
+        assertEquals(
+                "[T = '" + text + "', U = '" + text + "']", rule.getActions().toString());
+        Path csv = tmp.resolve("text.csv");
+        new DoplerModelWriter().writeCSV(d, csv);
+        assertEquals(describe(d), describe(readDOPLERModelFromFile(csv)));
+    }
+
+    @Test
+    void textsThatAreNotSupported() {
+        String decisions = HEADER + "T;T?;String;;;;true\nN;N?;Double;;;;true\nA;A?;Boolean;true | false;;";
+        // The encoders would compare different strings
+        assertParseError(decisions + "if (T = 'a') {T = 'b';};true\n", "in a model that also compares strings");
+        assertParseError(decisions + "if (A) {N = 'b';};true\n", "not a string decision");
+    }
+
+    @Test
+    void enumerationWithQuotedLiteral() throws IOException {
+        Dopler d = parse(HEADER + "S;S?;Enumeration;Dust storage | Water storage;1:1;;true\n"
+                + "A;A?;Boolean;true | false;;\"if (S = 'Dust storage') {S = 'Water storage';}\";true\n");
+        assertEquals("[S = Water storage]", onlyRule(d, "A").getActions().toString());
+        assertEquals(
+                "(getValue(S) = Dust storage)", onlyRule(d, "A").getCondition().toString());
+    }
+
+    @Test
+    void questionWithoutText() throws IOException {
+        assertEquals(
+                "?",
+                decision(parse(HEADER + "A;?;Boolean;true | false;;;true\n"), "A")
+                        .getQuestion());
     }
 
     // ------------------------------------------------------------------ helpers

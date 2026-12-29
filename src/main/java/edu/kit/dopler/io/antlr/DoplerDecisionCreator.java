@@ -129,11 +129,15 @@ public class DoplerDecisionCreator extends DecisionParserBase {
     private void setEnumeration(DoplerRow row, EnumerationDecision decision) {
         Set<EnumerationLiteral> literals = new LinkedHashSet<>();
         Set<String> names = new LinkedHashSet<>();
-        StringBuilder current = new StringBuilder();
         List<TerminalNode> leafs = row.range == null ? List.of() : getAllTerminalNodes(row.range);
+        int first = 0; // index of the first token of the current literal
         for (int i = 0; i <= leafs.size(); i++) {
             if (i == leafs.size() || leafs.get(i).getSymbol().getType() == DoplerLexer.PIPE) {
-                String name = normalizeLiteral(current.toString());
+                String name = first == i
+                        ? ""
+                        : normalizeLiteral(rawText(
+                                leafs.get(first).getSymbol(), leafs.get(i - 1).getSymbol()));
+                first = i + 1;
                 if (name.isEmpty()) {
                     throw error(
                             row.range != null ? row.range : row.origin,
@@ -144,9 +148,6 @@ public class DoplerDecisionCreator extends DecisionParserBase {
                     throw error(row.range, "enumeration '%s' has the literal '%s' twice", row.id, name);
                 }
                 literals.add(new EnumerationLiteral(name));
-                current.setLength(0);
-            } else {
-                current.append(leafs.get(i).getText());
             }
         }
         Enumeration enumeration = new Enumeration(literals);
