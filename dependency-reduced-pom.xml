@@ -174,11 +174,11 @@
       <id>os-mac</id>
       <properties>
         <os.detected.arch>aarch_64</os.detected.arch>
-        <os.detected.bitness>64</os.detected.bitness>
-        <os.detected.name>osx</os.detected.name>
         <os.family>macos</os.family>
         <os.extension>dylib</os.extension>
         <os.detected.classifier>osx-aarch_64</os.detected.classifier>
+        <os.detected.bitness>64</os.detected.bitness>
+        <os.detected.name>osx</os.detected.name>
       </properties>
     </profile>
     <profile>
@@ -198,19 +198,19 @@
       <properties>
         <os.detected.arch>aarch_64</os.detected.arch>
         <os.detected.bitness>64</os.detected.bitness>
-        <os.detected.classifier>osx-aarch_64</os.detected.classifier>
         <os.detected.name>osx</os.detected.name>
         <os.arch.suffix>arm64</os.arch.suffix>
+        <os.detected.classifier>osx-aarch_64</os.detected.classifier>
       </properties>
     </profile>
     <profile>
       <id>enforce-platform-string</id>
       <properties>
         <os.detected.arch>aarch_64</os.detected.arch>
-        <os.detected.bitness>64</os.detected.bitness>
-        <os.detected.name>osx</os.detected.name>
         <platform.dir>${os.family}-${os.arch.suffix}</platform.dir>
         <os.detected.classifier>osx-aarch_64</os.detected.classifier>
+        <os.detected.bitness>64</os.detected.bitness>
+        <os.detected.name>osx</os.detected.name>
         <skipHostNatives>false</skipHostNatives>
       </properties>
     </profile>
@@ -402,21 +402,11 @@
         </plugins>
       </build>
       <properties>
-        <os.detected.arch>aarch_64</os.detected.arch>
-        <os.detected.bitness>64</os.detected.bitness>
-        <os.detected.classifier>osx-aarch_64</os.detected.classifier>
-        <os.detected.name>osx</os.detected.name>
         <skipHostNatives>true</skipHostNatives>
       </properties>
     </profile>
   </profiles>
   <dependencies>
-    <dependency>
-      <groupId>io.github.universal-variability-language</groupId>
-      <artifactId>uvl-parser</artifactId>
-      <version>0.3</version>
-      <scope>provided</scope>
-    </dependency>
     <dependency>
       <groupId>junit</groupId>
       <artifactId>junit</artifactId>
@@ -505,6 +495,9 @@
   </reporting>
   <properties>
     <javadoc.disabled>true</javadoc.disabled>
+    <cvc5.version>2026-04-08-ca862b4</cvc5.version>
+    <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+    <native.libs.path>${project.basedir}/${native.libs.dir}</native.libs.path>
     <javasmt.version>6.0.0</javasmt.version>
     <java.version>21</java.version>
     <maven.compiler.source>21</maven.compiler.source>
@@ -513,9 +506,6 @@
     <z3.version>4.16.0</z3.version>
     <deploy.disabled>true</deploy.disabled>
     <maven.compiler.target>21</maven.compiler.target>
-    <cvc5.version>2026-04-08-ca862b4</cvc5.version>
-    <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     <source.disabled>true</source.disabled>
-    <native.libs.path>${project.basedir}/${native.libs.dir}</native.libs.path>
   </properties>
 </project>

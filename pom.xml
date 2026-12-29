@@ -57,17 +57,6 @@
       <version>9.14.6206</version>
     </dependency>
     <dependency>
-      <groupId>io.github.universal-variability-language</groupId>
-      <artifactId>uvl-parser</artifactId>
-      <version>0.3</version>
-      <scope>provided</scope>
-    </dependency>
-    <dependency>
-      <groupId>io.github.universal-variability-language</groupId>
-      <artifactId>uvl-metamodel</artifactId>
-      <version>1.0</version>
-    </dependency>
-    <dependency>
       <groupId>junit</groupId>
       <artifactId>junit</artifactId>
       <version>4.13.2</version>
