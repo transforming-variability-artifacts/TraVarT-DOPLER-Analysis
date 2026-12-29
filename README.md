@@ -33,7 +33,7 @@ To run the code, follow the instructions based on the environment:
 
 To analyze a model, run the JAR file with the following command:
 
-`java -jar smt_dopler-2.0.0.jar -a <SMT|ILP|CP> <path to model>`.
+`java -jar smt_dopler-2.0.0-all.jar -a <SMT|ILP|CP> <path to model>`.
 
 For ILP and SMT the solvers can be changed with the `--smt-solver <CVC5|Z3>` and `--ilp-model <CBC|SCIP>` arguments.
 
@@ -44,7 +44,7 @@ For ILP and SMT the solvers can be changed with the `--smt-solver <CVC5|Z3>` and
   the same directory as the JAR.
 
 * Help: For a list of arguments and configuration options use:
-  `java -jar smt_dopler-2.0.0.jar --help`
+  `java -jar smt_dopler-2.0.0-all.jar --help`
 
 ## Build
 
