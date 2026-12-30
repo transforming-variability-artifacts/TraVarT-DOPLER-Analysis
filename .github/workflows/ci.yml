@@ -58,7 +58,7 @@ jobs:
 
       - name: Publish Test Report
         if: always()
-        uses: mikepenz/action-junit-report@v4
+        uses: mikepenz/action-junit-report@v6
         with:
           report_paths: 'target/surefire-reports/*.xml'
           check_name: 'JUnit Tests Summary'
