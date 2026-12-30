@@ -35,7 +35,7 @@ jobs:
     needs: fetch-remote-test-data
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Download CSV Data
         uses: actions/download-artifact@v4
