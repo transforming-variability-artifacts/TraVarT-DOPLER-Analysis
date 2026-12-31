@@ -7,9 +7,8 @@
   <version>2.0.0</version>
 
   <properties>
-    <maven.compiler.source>21</maven.compiler.source>
-    <maven.compiler.target>21</maven.compiler.target>
-    <java.version>21</java.version>
+    <maven.compiler.release>25</maven.compiler.release>
+    <java.version>25</java.version>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     <javadoc.disabled>true</javadoc.disabled>
     <deploy.disabled>true</deploy.disabled>
