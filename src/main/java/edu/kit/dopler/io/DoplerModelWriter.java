@@ -17,9 +17,8 @@ import edu.kit.dopler.model.decisions.EnumerationDecision;
 import edu.kit.dopler.model.decisions.IDecision;
 import edu.kit.dopler.model.decisions.NumberDecision;
 import edu.kit.dopler.model.expressions.DoubleLiteralExpression;
-import edu.kit.dopler.model.expressions.GreaterThan;
-import edu.kit.dopler.model.expressions.IExpression;
-import edu.kit.dopler.model.expressions.LessThan;
+import edu.kit.dopler.model.expressions.Equals;
+import edu.kit.dopler.model.expressions.OR;
 import java.io.FileWriter;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -123,25 +122,12 @@ public class DoplerModelWriter {
                 return "false | true";
             }
             case NUMBER -> {
-                String numberRange = "-";
-                NumberDecision numberDecision = (NumberDecision) decision;
-                Set<IExpression> validityConditions = numberDecision.getValidityConditions();
-                for (IExpression con : validityConditions) {
-                    if (con instanceof GreaterThan gt) {
-                        DoubleLiteralExpression ngt = (DoubleLiteralExpression) gt.getLeftExpression();
-                        numberRange = (ngt.getLiteral() + 1) + numberRange;
-                    } else if (con instanceof LessThan lt) {
-                        DoubleLiteralExpression nlt = (DoubleLiteralExpression) lt.getLeftExpression();
-                        numberRange = numberRange + (nlt.getLiteral() - 1);
-                    }
-                }
-                return numberRange.equals("-") ? "" : numberRange;
+                return createNumberRangeString((NumberDecision) decision);
             }
             case ENUM -> {
                 EnumerationDecision enumDecision = (EnumerationDecision) decision;
                 List<EnumerationLiteral> enumeration =
                         new ArrayList<>(enumDecision.getEnumeration().getEnumerationLiterals());
-                enumeration.sort(Comparator.comparing(EnumerationLiteral::getValue));
                 return String.join(
                         " | ",
                         enumeration.stream().map(EnumerationLiteral::getValue).toList());
@@ -150,5 +136,22 @@ public class DoplerModelWriter {
                 return "";
             }
         }
+    }
+
+    /** The parser stores a range as two conditions, one for the lower and one for the upper limit. */
+    private String createNumberRangeString(NumberDecision decision) {
+        List<Double> limits = decision.getValidityConditions().stream()
+                .filter(OR.class::isInstance)
+                .map(condition -> ((OR) condition).getRightExpression())
+                .filter(Equals.class::isInstance)
+                .map(equals -> ((Equals) equals).getLeftExpression())
+                .filter(DoubleLiteralExpression.class::isInstance)
+                .map(limit -> ((DoubleLiteralExpression) limit).getLiteral())
+                .toList();
+        List<String> ranges = new ArrayList<>();
+        for (int i = 0; i + 1 < limits.size(); i += 2) {
+            ranges.add(limits.get(i) + " - " + limits.get(i + 1));
+        }
+        return String.join(" | ", ranges);
     }
 }

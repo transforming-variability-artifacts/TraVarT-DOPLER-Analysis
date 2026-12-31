@@ -88,6 +88,26 @@ public class ParserTest {
         assertEquals(describe(original), describe(readDOPLERModelFromFile(json)), "JSON round trip");
     }
 
+    /** Decisions and enumeration literals keep their order, and numbers their range. */
+    @Test
+    void writtenModelIsComplete() throws IOException {
+        String model = HEADER
+                + "Power;How much power?;Double;0.0 - 100.0;;;true\n"
+                + "Engine;Which engine?;Enumeration;Petrol | Electric | Diesel;1:2;;true\n"
+                + "Radio;Radio?;Boolean;false | true;;;true\n"
+                + "Doors;How many doors?;Double;2.0 - 3.0 | 2.5 - 5.0;;;true\n"
+                + "Weight;How much weight?;Double;;;;true\n"
+                + "Bluetooth;Bluetooth?;Boolean;false | true;;;getValue(Radio)\n";
+        Path csv = tmp.resolve("complete.csv");
+        Path json = tmp.resolve("complete.json");
+        new DoplerModelWriter().writeCSV(parse(model), csv);
+        assertEquals(model, Files.readString(csv));
+
+        new DoplerModelWriter().writeJson(parse(model), json);
+        new DoplerModelWriter().writeCSV(readDOPLERModelFromFile(json), csv);
+        assertEquals(model, Files.readString(csv));
+    }
+
     // M1: expressions inside an action must not become the rule condition
     @Test
     void actionDoesNotReplaceRuleCondition() throws IOException {
@@ -352,6 +372,7 @@ public class ParserTest {
                                                 .toList()
                                         + " " + e.getMinCardinality() + ":" + e.getMaxCardinality()
                                 : "")
+                        + " range=" + x.getValidityConditions()
                         + " vis=" + x.getVisibilityCondition()
                         + " rules="
                         + x.getRules().stream()

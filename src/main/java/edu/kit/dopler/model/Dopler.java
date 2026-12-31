@@ -27,7 +27,7 @@ public class Dopler {
     String name;
 
     public Dopler() {
-        this(new HashSet<>(), new HashSet<>(), new HashSet<>(), "");
+        this(new LinkedHashSet<>(), new HashSet<>(), new HashSet<>(), "");
     }
 
     public String getName() {
@@ -90,13 +90,15 @@ public class Dopler {
     public CpEncodingResult toCpModel() {
         CpModel model = new CpModel();
 
-        Map<IDecision<?>, List<IntVar>> decisionVars = new HashMap<>(); // maps each decision to a list of CP variables
-        // that will represent it in the constraint
-        // programming model
+        // Both maps keep the order of the decisions, so that the analyses report them in the same order as SMT and ILP
 
-        Map<IDecision<?>, Literal> isTakenVars = new HashMap<>(); // maps each decision to a CP boolean literal that
-        // will be logically equivalent to that decision being
-        // taken (or not)
+        // maps each decision to a list of CP variables that will represent it in the constraint programming model
+        Map<IDecision<?>, List<IntVar>> decisionVars = new LinkedHashMap<>();
+
+        // maps each decision to a CP boolean literal that will be logically equivalent to that decision being taken (or
+        // not)
+        Map<IDecision<?>, Literal> isTakenVars = new LinkedHashMap<>();
+
         Map<IDecision<?>, List<Literal>> isTakenConditions = new HashMap<>(); // (this is a helper, that) maps each
         // decision to a list of CP variables that
         // are used to add the constraints for
