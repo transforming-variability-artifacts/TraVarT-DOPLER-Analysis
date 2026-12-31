@@ -309,6 +309,17 @@
   </reporting>
 
   <profiles>
+    <!-- The formatter cannot run with JDK 27 yet, see https://github.com/palantir/palantir-java-format/issues/1785.
+         Remove this profile when a version with a fix is available. -->
+    <profile>
+      <id>jdk27-skip-spotless</id>
+      <activation>
+        <jdk>[27,)</jdk>
+      </activation>
+      <properties>
+        <spotless.check.skip>true</spotless.check.skip>
+      </properties>
+    </profile>
     <profile>
       <id>os-linux</id>
       <activation>
