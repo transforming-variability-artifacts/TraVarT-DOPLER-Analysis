@@ -88,6 +88,52 @@ public class ParserTest {
         assertEquals(describe(original), describe(readDOPLERModelFromFile(json)), "JSON round trip");
     }
 
+    /** Literals that are no plain names need quotes in rules and conditions, also when they are written. */
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "LHS/RHS",
+                "a.b",
+                "a (in %)",
+                "a, b",
+                "a & b",
+                "a=b",
+                "a:b",
+                "$a",
+                "10",
+                "true",
+                "_",
+                "Water tank"
+            })
+    void writtenLiteralsCanBeRead(String literal) throws IOException {
+        String model = HEADER
+                + "E;Which?;Enumeration;" + literal + " | k;1:2;;true\n"
+                + "A;A?;Boolean;false | true;;\"if (E.'" + literal + "') {E = '" + literal + "';disAllow(E.'" + literal
+                + "');allow(E.'" + literal + "');}\";E.'" + literal + "' || !(E = E.'" + literal + "')\n";
+        Path csv = tmp.resolve("literals.csv");
+        new DoplerModelWriter().writeCSV(parse(model), csv);
+
+        String written = Files.readString(csv);
+        new DoplerModelWriter().writeCSV(parse(written), csv);
+        assertEquals(written, Files.readString(csv));
+        assertEquals(!"Water tank".equals(literal), written.contains("E = '" + literal + "';"), written);
+    }
+
+    /** An enumeration can have only one literal. TraVarT writes this for mandatory features. */
+    @ParameterizedTest
+    @ValueSource(strings = {"A", "Water tank", "LHS/RHS", "a.b", "a (in %)", "(b)", "a, b", "$"})
+    void singleLiteral(String literal) throws IOException {
+        String model = HEADER + "E;Which?;Enumeration;" + literal + ";1:1;;true\n";
+        Path csv = tmp.resolve("single.csv");
+        Path json = tmp.resolve("single.json");
+        new DoplerModelWriter().writeCSV(parse(model), csv);
+        assertEquals(model, Files.readString(csv));
+
+        new DoplerModelWriter().writeJson(parse(model), json);
+        new DoplerModelWriter().writeCSV(readDOPLERModelFromFile(json), csv);
+        assertEquals(model, Files.readString(csv));
+    }
+
     /** Decisions and enumeration literals keep their order, and numbers their range. */
     @Test
     void writtenModelIsComplete() throws IOException {

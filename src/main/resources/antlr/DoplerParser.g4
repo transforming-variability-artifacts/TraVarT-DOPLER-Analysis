@@ -42,7 +42,7 @@ jsonObject
 jsonPair
     : QUESTION_KEY DQ (question | DQ DQ | jsonText) DQ
     | DQ TYPE_KEY DQ COLON DQ (decisionType | DQ DQ | ) DQ
-    | DQ RANGE_KEY DQ COLON DQ (range | DQ DQ | ) DQ
+    | DQ RANGE_KEY DQ COLON DQ (range | singleLiteral | DQ DQ | ) DQ
     | DQ CARDINALITY_KEY DQ COLON DQ (cardinality | DQ DQ | ) DQ
     | DQ CONSTRAINT_RULE_KEY DQ COLON (drule | DQ DQ |  )
     | DQ VISIBLE_RELEVANT_KEY DQ COLON DQ (decisionVisibilityCallExpression | DQ DQ | ) DQ
@@ -79,6 +79,7 @@ field
     | decisionVisibilityCallExpression
     | header
     | IDENTIFIER
+    | singleLiteral
     |
     ;
 
@@ -128,6 +129,12 @@ question
 range
     : rangeItem (rangeItem)*(PIPE rangeItem (rangeItem)*)+
     | DoubleLiteralExpression MINUS DoubleLiteralExpression
+    ;
+
+// The only literal of an enumeration, e.g. LHS/RHS. Cells are read by their column, so this is the last
+// alternative of a field: everything that fits to another one is parsed as that.
+singleLiteral
+    : rangeItem+
     ;
 
 rangeItem

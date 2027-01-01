@@ -66,6 +66,6 @@ public final class EnumeratorLiteralExpression extends LiteralExpression {
 
     @Override
     public String toString() {
-        return enumerationLiteral.getValue();
+        return enumerationLiteral.getReference();
     }
 }

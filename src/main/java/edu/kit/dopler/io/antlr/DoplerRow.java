@@ -131,7 +131,7 @@ final class DoplerRow {
                 } else if (pair.TYPE_KEY() != null) {
                     row.type = pair.decisionType();
                 } else if (pair.RANGE_KEY() != null) {
-                    row.range = pair.range();
+                    row.range = pair.range() != null ? pair.range() : pair.singleLiteral();
                 } else if (pair.CARDINALITY_KEY() != null) {
                     row.cardinality = pair.cardinality();
                 } else if (pair.CONSTRAINT_RULE_KEY() != null) {

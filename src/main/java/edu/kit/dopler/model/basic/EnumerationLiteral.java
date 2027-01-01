@@ -10,7 +10,18 @@
  *******************************************************************************/
 package edu.kit.dopler.model.basic;
 
+import java.util.regex.Pattern;
+
 public class EnumerationLiteral {
+
+    private static final String WORD = "(\\p{N}+|\\p{N}*[\\p{L}_*#+][\\p{L}\\p{N}_*#+-]*)";
+
+    /** Names that the parser can read without quotes, see {@code NAME} in the lexer. */
+    private static final Pattern NAME = Pattern.compile(WORD + "( +" + WORD + ")*");
+
+    /** Words that have another meaning, and single special characters. */
+    private static final Pattern RESERVED = Pattern.compile(
+            "(if|true|false|TRUE|FALSE)( .*)?|[aA]llow|[dD]isAllow|[iI]sTaken|[gG]etValue|\\p{N}+|[_*#+]");
 
     private final String value;
 
@@ -20,6 +31,18 @@ public class EnumerationLiteral {
 
     public String getValue() {
         return value;
+    }
+
+    /**
+     * Returns the literal as it is written in rules and conditions. Most names are written as they are, but, e.g.,
+     * {@code LHS/RHS} needs quotes.
+     *
+     * @return name of the literal, with quotes if the parser needs them
+     */
+    public String getReference() {
+        boolean isPlain =
+                NAME.matcher(value).matches() && !RESERVED.matcher(value).matches();
+        return isPlain || value.contains("'") ? value : "'" + value + "'";
     }
 
     @Override

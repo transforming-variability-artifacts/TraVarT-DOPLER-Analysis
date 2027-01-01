@@ -143,6 +143,12 @@ public final class Equals extends BinaryExpression {
 
     @Override
     public String toString() {
+        if (getLeftExpression() instanceof DecisionValueCallExpression call
+                && getRightExpression() instanceof EnumeratorLiteralExpression literal
+                && literal.toString().startsWith("'")) {
+            // outside of rules, the parser only reads such a name together with its decision
+            return String.format("(%s " + SYMBOL + " %s.%s)", call, call.getDecision(), literal);
+        }
         return String.format("(%s " + SYMBOL + " %s)", getLeftExpression(), getRightExpression());
     }
 }

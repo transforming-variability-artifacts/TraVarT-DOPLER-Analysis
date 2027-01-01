@@ -188,6 +188,16 @@ public interface DoplerParserListener extends ParseTreeListener {
      */
     void exitRange(DoplerParser.RangeContext ctx);
     /**
+     * Enter a parse tree produced by {@link DoplerParser#singleLiteral}.
+     * @param ctx the parse tree
+     */
+    void enterSingleLiteral(DoplerParser.SingleLiteralContext ctx);
+    /**
+     * Exit a parse tree produced by {@link DoplerParser#singleLiteral}.
+     * @param ctx the parse tree
+     */
+    void exitSingleLiteral(DoplerParser.SingleLiteralContext ctx);
+    /**
      * Enter a parse tree produced by {@link DoplerParser#rangeItem}.
      * @param ctx the parse tree
      */

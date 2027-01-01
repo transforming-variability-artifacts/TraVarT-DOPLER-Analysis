@@ -66,6 +66,6 @@ public final class Allows extends ValueRestrictionAction {
 
     @Override
     public String toString() {
-        return String.format("%s(%s.%s)", FUNCTION_NAME, getDecision().getDisplayId(), allowedValue);
+        return String.format("%s(%s.%s)", FUNCTION_NAME, getDecision().getDisplayId(), createReference(allowedValue));
     }
 }

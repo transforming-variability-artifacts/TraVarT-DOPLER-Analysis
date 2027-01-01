@@ -10,7 +10,9 @@
  *******************************************************************************/
 package edu.kit.dopler.model.actions;
 
+import edu.kit.dopler.model.basic.EnumerationLiteral;
 import edu.kit.dopler.model.decisions.IDecision;
+import edu.kit.dopler.model.values.IValue;
 
 public abstract sealed class ValueRestrictionAction extends Action permits Allows, DisAllows, Enforce {
 
@@ -22,5 +24,10 @@ public abstract sealed class ValueRestrictionAction extends Action permits Allow
 
     public IDecision<?> getDecision() {
         return decision;
+    }
+
+    /** Returns the value as it is written for an enumeration decision, if necessary with quotes. */
+    static String createReference(IValue<?> value) {
+        return new EnumerationLiteral(String.valueOf(value)).getReference();
     }
 }
