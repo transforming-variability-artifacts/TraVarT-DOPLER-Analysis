@@ -81,6 +81,9 @@ All validity conditions are combined with AND:
 DECISION_NAME_TAKEN => (validityCondition_1 AND validityCondition_2 AND ...)
 ```
 
+Several number ranges, e.g., `0 - 2 | 5`, are one validity condition, in which the ranges are combined with OR:
+`(0 <= x AND x <= 2) OR x = 5`.
+
 ### 2.3 Default Values
 
 If a decision is not taken, its value is reset to the standard default defined in the model.

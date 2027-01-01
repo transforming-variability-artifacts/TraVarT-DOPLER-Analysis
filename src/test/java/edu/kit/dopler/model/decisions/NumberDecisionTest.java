@@ -14,9 +14,11 @@ import static org.junit.Assert.assertThrows;
 
 import edu.kit.dopler.exceptions.EvaluationException;
 import edu.kit.dopler.exceptions.ValidityConditionException;
+import edu.kit.dopler.model.basic.NumberRange;
 import edu.kit.dopler.model.expressions.*;
 import edu.kit.dopler.model.values.DoubleValue;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 import junit.framework.TestCase;
 
@@ -54,6 +56,27 @@ public class NumberDecisionTest extends TestCase {
         assertEquals(doubleValue.getValue(), numberDecision.getValue().getValue());
         assertTrue(numberDecision.isTaken());
         assertTrue(numberDecision.checkValidity());
+    }
+
+    public void testRanges() throws ValidityConditionException {
+        List<NumberRange> ranges = List.of(new NumberRange(0, 2), new NumberRange(5, 5));
+        numberDecision.setRanges(ranges);
+        assertEquals(ranges, numberDecision.getRanges());
+        assertEquals(1, numberDecision.getValidityConditions().size());
+        numberDecision.setValue(new DoubleValue(1.0));
+        numberDecision.setValue(new DoubleValue(5.0));
+        assertThrows(ValidityConditionException.class, () -> numberDecision.setValue(new DoubleValue(3.0)));
+    }
+
+    public void testRangesAndConditionsFitTogether() {
+        numberDecision.setRanges(List.of(new NumberRange(0, 2)));
+        assertEquals(2, numberDecision.getValidityConditions().size());
+        numberDecision.setValidityConditions(new HashSet<>());
+        assertTrue(numberDecision.getRanges().isEmpty());
+
+        numberDecision.setRanges(List.of(new NumberRange(0, 2)));
+        numberDecision.setRanges(List.of());
+        assertTrue(numberDecision.getValidityConditions().isEmpty());
     }
 
     public void testStandardValue() {

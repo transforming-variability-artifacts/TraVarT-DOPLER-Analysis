@@ -12,6 +12,7 @@ package edu.kit.dopler.solvers.shared;
 
 import edu.kit.dopler.model.actions.IAction;
 import edu.kit.dopler.model.actions.NumberEnforce;
+import edu.kit.dopler.model.basic.NumberRange;
 import edu.kit.dopler.model.basic.Rule;
 import edu.kit.dopler.model.decisions.IDecision;
 import edu.kit.dopler.model.decisions.NumberDecision;
@@ -22,15 +23,14 @@ import edu.kit.dopler.model.expressions.Equals;
 import edu.kit.dopler.model.expressions.GreaterThan;
 import edu.kit.dopler.model.expressions.IExpression;
 import edu.kit.dopler.model.expressions.LessThan;
-import edu.kit.dopler.model.expressions.OR;
 import edu.kit.dopler.model.expressions.UnaryExpression;
 import edu.kit.dopler.model.values.DoubleValue;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
-import java.util.Set;
 import java.util.SortedSet;
 import java.util.TreeSet;
 
@@ -49,14 +49,6 @@ public final class NumberRangeAnalysis {
 
     private NumberRangeAnalysis() {
         throw new IllegalStateException("Utility class can't be instantiated");
-    }
-
-    /** The closed range {@code [lower, upper]} of a number decision. */
-    public record NumberRange(BigDecimal lower, BigDecimal upper) {
-        public NumberRange {
-            lower = NumberSegment.normalise(lower);
-            upper = NumberSegment.normalise(upper);
-        }
     }
 
     /** A segment of a range that is checked as a unit. */
@@ -85,35 +77,36 @@ public final class NumberRangeAnalysis {
     }
 
     /**
-     * Reads the range of a number decision from its validity conditions, as built by the parser:
-     * {@code lower <= x} and {@code x <= upper}, each as {@code OR(<strict comparison>, Equals)}. Several bounds are
-     * intersected.
+     * The smallest range that contains all ranges of a number decision.
      *
      * @param decision The number decision.
-     * @return The range, or empty if the decision has no lower or no upper bound.
+     * @return The range, or empty if every value is possible.
      */
     public static Optional<NumberRange> rangeOf(NumberDecision decision) {
-        BigDecimal lower = null;
-        BigDecimal upper = null;
-        Set<IExpression> conditions = decision.getValidityConditions();
-        if (conditions == null) {
+        List<NumberRange> ranges = decision.getRanges();
+        if (ranges.isEmpty()) {
             return Optional.empty();
         }
-        for (IExpression condition : conditions) {
-            if (!(condition instanceof OR or)) continue;
-            Bound strict = strictBound(or.getLeftExpression(), decision);
-            BigDecimal eq = equalsConstant(or.getRightExpression(), decision);
-            if (strict == null || eq == null || strict.value.compareTo(eq) != 0) continue;
-            if (strict.lowerBound) {
-                lower = lower == null ? strict.value : lower.max(strict.value);
-            } else {
-                upper = upper == null ? strict.value : upper.min(strict.value);
-            }
-        }
-        if (lower == null || upper == null) {
-            return Optional.empty();
-        }
-        return Optional.of(new NumberRange(lower, upper));
+        return Optional.of(new NumberRange(
+                ranges.stream().mapToDouble(NumberRange::lower).min().orElseThrow(),
+                ranges.stream().mapToDouble(NumberRange::upper).max().orElseThrow()));
+    }
+
+    /** The ranges in ascending order. Ranges that overlap are one range. */
+    static List<NumberRange> mergedRangesOf(NumberDecision decision) {
+        List<NumberRange> result = new ArrayList<>();
+        decision.getRanges().stream()
+                .filter(range -> range.lower() <= range.upper())
+                .sorted(Comparator.comparingDouble(NumberRange::lower))
+                .forEach(range -> {
+                    if (!result.isEmpty() && result.getLast().upper() >= range.lower()) {
+                        NumberRange last = result.removeLast();
+                        result.add(new NumberRange(last.lower(), Math.max(last.upper(), range.upper())));
+                    } else {
+                        result.add(range);
+                    }
+                });
+        return result;
     }
 
     /**
@@ -149,11 +142,13 @@ public final class NumberRangeAnalysis {
                 }
             }
         }
+        BigDecimal lower = NumberSegment.normalise(BigDecimal.valueOf(range.lower()));
+        BigDecimal upper = NumberSegment.normalise(BigDecimal.valueOf(range.upper()));
         SortedSet<BigDecimal> result = new TreeSet<>();
-        result.add(range.lower());
-        result.add(range.upper());
+        result.add(lower);
+        result.add(upper);
         for (BigDecimal c : constants) {
-            if (c.compareTo(range.lower()) >= 0 && c.compareTo(range.upper()) <= 0) {
+            if (c.compareTo(lower) >= 0 && c.compareTo(upper) <= 0) {
                 result.add(c);
             }
         }
@@ -229,11 +224,11 @@ public final class NumberRangeAnalysis {
      */
     public static List<NumberSegment> deadSegments(
             Collection<? extends IDecision<?>> decisions, NumberDecision decision, SegmentCheck check) {
-        Optional<NumberRange> range = rangeOf(decision);
-        if (range.isEmpty() || range.get().lower().compareTo(range.get().upper()) > 0) {
-            return List.of();
+        List<NumberSegment> dead = new ArrayList<>();
+        for (NumberRange range : mergedRangesOf(decision)) {
+            dead.addAll(mergeDead(segments(breakpoints(decisions, decision, range)), check));
         }
-        return mergeDead(segments(breakpoints(decisions, decision, range.get())), check);
+        return dead;
     }
 
     private static NumberSegment toNumberSegment(Segment start, Segment end) {
@@ -269,24 +264,6 @@ public final class NumberRangeAnalysis {
             return NumberSegment.normalise(BigDecimal.valueOf(lit.getLiteral()));
         }
         return null;
-    }
-
-    /** A strict bound {@code x > value} (lower bound) or {@code x < value} (upper bound). */
-    private record Bound(BigDecimal value, boolean lowerBound) {}
-
-    private static Bound strictBound(IExpression e, NumberDecision decision) {
-        if (!(e instanceof LessThan) && !(e instanceof GreaterThan)) return null;
-        BinaryExpression b = (BinaryExpression) e;
-        BigDecimal c = comparedConstant(b, decision);
-        if (c == null) return null;
-        boolean valueLeft = isValueOf(b.getLeftExpression(), decision);
-        // x > c and c < x are lower bounds; x < c and c > x are upper bounds.
-        boolean lowerBound = (e instanceof GreaterThan) == valueLeft;
-        return new Bound(c, lowerBound);
-    }
-
-    private static BigDecimal equalsConstant(IExpression e, NumberDecision decision) {
-        return e instanceof Equals eq ? comparedConstant(eq, decision) : null;
     }
 
     private static boolean isValueOf(IExpression e, NumberDecision decision) {

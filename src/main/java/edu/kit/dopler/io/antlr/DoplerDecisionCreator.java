@@ -16,8 +16,10 @@ import edu.kit.dopler.io.antlr.resources.DoplerParser.*;
 import edu.kit.dopler.model.Dopler;
 import edu.kit.dopler.model.basic.Enumeration;
 import edu.kit.dopler.model.basic.EnumerationLiteral;
+import edu.kit.dopler.model.basic.NumberRange;
 import edu.kit.dopler.model.decisions.*;
 import edu.kit.dopler.model.expressions.*;
+import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
@@ -174,25 +176,33 @@ public class DoplerDecisionCreator extends DecisionParserBase {
     }
 
     private void setNumberRange(DoplerRow row, NumberDecision decision) {
-        if (row.range == null) {
-            return;
-        }
-        List<TerminalNode> bounds = getAllTerminalNodes(row.range).stream()
-                .filter(t -> t.getSymbol().getType() == DoplerLexer.DoubleLiteralExpression)
-                .toList();
-        Set<IExpression> conditions = new LinkedHashSet<>();
-        if (bounds.size() % 2 == 0) {
-            for (int i = 0; i < bounds.size(); i += 2) {
-                double left = Double.parseDouble(bounds.get(i).getText());
-                double right = Double.parseDouble(bounds.get(i + 1).getText());
-                conditions.add(new OR(
-                        new LessThan(new DoubleLiteralExpression(left), new DecisionValueCallExpression(decision)),
-                        new Equals(new DoubleLiteralExpression(left), new DecisionValueCallExpression(decision))));
-                conditions.add(new OR(
-                        new GreaterThan(new DoubleLiteralExpression(right), new DecisionValueCallExpression(decision)),
-                        new Equals(new DoubleLiteralExpression(right), new DecisionValueCallExpression(decision))));
+        List<NumberRange> ranges = new ArrayList<>();
+        List<TerminalNode> leafs = row.range == null ? List.of() : getAllTerminalNodes(row.range);
+        int first = 0; // index of the first token of the current range
+        for (int i = 0; i <= leafs.size() && !leafs.isEmpty(); i++) {
+            if (i == leafs.size() || isType(leafs.get(i), DoplerLexer.PIPE)) {
+                ranges.add(createRange(row, leafs.subList(first, i)));
+                first = i + 1;
             }
         }
-        decision.setValidityConditions(conditions);
+        decision.setRanges(ranges);
+    }
+
+    /** A range is {@code 0 - 5}, or a single value such as {@code 2}. */
+    private NumberRange createRange(DoplerRow row, List<TerminalNode> leafs) {
+        boolean isValue = leafs.size() == 1;
+        boolean isRange = leafs.size() == 3 && isType(leafs.get(1), DoplerLexer.MINUS);
+        if (!isValue && !isRange
+                || !isType(leafs.getFirst(), DoplerLexer.DoubleLiteralExpression)
+                || !isType(leafs.getLast(), DoplerLexer.DoubleLiteralExpression)) {
+            throw error(row.range, "invalid range '%s' of '%s'", rawText(row.range), row.id);
+        }
+        return new NumberRange(
+                Double.parseDouble(leafs.getFirst().getText()),
+                Double.parseDouble(leafs.getLast().getText()));
+    }
+
+    private boolean isType(TerminalNode leaf, int type) {
+        return leaf.getSymbol().getType() == type;
     }
 }

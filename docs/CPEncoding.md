@@ -83,6 +83,7 @@ The following describes how these validity conditions are enforced in more detai
 
 ##### Range (Number Decision)
 The range of a number decision, such as `0-10`, is encoded using the corresponding greater than, less than, and equal to expressions.
+Several ranges, such as `0-2 | 5`, are one condition, in which the ranges are combined with OR: $(0 \leq x \land x \leq 2) \lor x = 5$.
 
 #### Standard Values
 For every decision that is not taken, we add a constraint that enforces the standard value.

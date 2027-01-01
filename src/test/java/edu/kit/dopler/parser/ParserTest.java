@@ -33,6 +33,7 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -152,6 +153,37 @@ public class ParserTest {
         new DoplerModelWriter().writeJson(parse(model), json);
         new DoplerModelWriter().writeCSV(readDOPLERModelFromFile(json), csv);
         assertEquals(model, Files.readString(csv));
+    }
+
+    /** A single value is a range with two equal limits. */
+    @ParameterizedTest
+    @CsvSource({
+        "0 - 5, 0.0 - 5.0",
+        "0-5.5, 0.0 - 5.5",
+        "2, 2.0",
+        "2 - 2, 2.0",
+        "1 | 3, 1.0 | 3.0",
+        "0 - 2 | 5, 0.0 - 2.0 | 5.0",
+        "5 - 8 | 0 - 2, 5.0 - 8.0 | 0.0 - 2.0",
+        "1.5 | 2 - 3 | 4, 1.5 | 2.0 - 3.0 | 4.0"
+    })
+    void numberRanges(String range, String written) throws IOException {
+        Path csv = tmp.resolve("ranges.csv");
+        Path json = tmp.resolve("ranges.json");
+        String expected = HEADER + "N;N?;Double;" + written + ";;;true\n";
+        new DoplerModelWriter().writeCSV(parse(HEADER + "N;N?;Double;" + range + ";;;true\n"), csv);
+        assertEquals(expected, Files.readString(csv));
+
+        new DoplerModelWriter().writeJson(readDOPLERModelFromFile(csv), json);
+        new DoplerModelWriter().writeCSV(readDOPLERModelFromFile(json), csv);
+        assertEquals(expected, Files.readString(csv));
+    }
+
+    /** Negative limits are not supported yet, so they must not be read as positive ones. */
+    @ParameterizedTest
+    @ValueSource(strings = {"abc", "1 - 2 - 3", "1 2", "-5", "-5 - 2", "-5 - -2", "1 | abc", "1 |"})
+    void invalidNumberRange(String range) {
+        assertThrows(DoplerParseException.class, () -> parse(HEADER + "N;N?;Double;" + range + ";;;true\n"));
     }
 
     // M1: expressions inside an action must not become the rule condition

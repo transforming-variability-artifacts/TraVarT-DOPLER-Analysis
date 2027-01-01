@@ -47,7 +47,7 @@ public final class OR extends BinaryExpression {
             return left || right;
         } else if (getLeftExpression() instanceof BinaryExpression
                 && getRightExpression() instanceof BinaryExpression) {
-            return getLeftExpression().evaluate() && getRightExpression().evaluate();
+            return getLeftExpression().evaluate() || getRightExpression().evaluate();
         } else {
             throw new EvaluationException("Only Boolean Values Supported");
         }

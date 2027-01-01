@@ -14,9 +14,9 @@ import static edu.kit.dopler.common.DoplerUtils.readDOPLERModelFromFile;
 import static org.junit.jupiter.api.Assertions.*;
 
 import edu.kit.dopler.model.Dopler;
+import edu.kit.dopler.model.basic.NumberRange;
 import edu.kit.dopler.model.decisions.NumberDecision;
 import edu.kit.dopler.model.expressions.BooleanLiteralExpression;
-import edu.kit.dopler.solvers.shared.NumberRangeAnalysis.NumberRange;
 import edu.kit.dopler.solvers.shared.NumberRangeAnalysis.Open;
 import edu.kit.dopler.solvers.shared.NumberRangeAnalysis.Point;
 import edu.kit.dopler.solvers.shared.NumberRangeAnalysis.Segment;
@@ -54,7 +54,7 @@ class NumberRangeAnalysisTest {
         Dopler dopler = assertDoesNotThrow(
                 () -> readDOPLERModelFromFile(Path.of("src/test/resources/sat_models/number_decision_test1.csv")));
         assertEquals(
-                new NumberRange(bd("0"), bd("3.399")),
+                new NumberRange(0, 3.399),
                 NumberRangeAnalysis.rangeOf(number(dopler, "x")).orElseThrow());
     }
 
@@ -63,6 +63,19 @@ class NumberRangeAnalysisTest {
         NumberDecision d =
                 new NumberDecision("x", "q", "d", new BooleanLiteralExpression(true), new HashSet<>(), new HashSet<>());
         assertTrue(NumberRangeAnalysis.rangeOf(d).isEmpty());
+    }
+
+    /** One range from the smallest to the largest limit, and the single ranges in order and without overlaps. */
+    @Test
+    void severalRanges() {
+        NumberDecision d =
+                new NumberDecision("x", "q", "d", new BooleanLiteralExpression(true), new HashSet<>(), new HashSet<>());
+        d.setRanges(List.of(
+                new NumberRange(150, 200), new NumberRange(2, 8), new NumberRange(0, 5), new NumberRange(9, 9)));
+        assertEquals(new NumberRange(0, 200), NumberRangeAnalysis.rangeOf(d).orElseThrow());
+        assertEquals(
+                List.of(new NumberRange(0, 8), new NumberRange(9, 9), new NumberRange(150, 200)),
+                NumberRangeAnalysis.mergedRangesOf(d));
     }
 
     @Test

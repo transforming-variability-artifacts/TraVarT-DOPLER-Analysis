@@ -12,18 +12,17 @@ package edu.kit.dopler.io;
 
 import edu.kit.dopler.model.Dopler;
 import edu.kit.dopler.model.basic.EnumerationLiteral;
+import edu.kit.dopler.model.basic.NumberRange;
 import edu.kit.dopler.model.basic.Rule;
 import edu.kit.dopler.model.decisions.EnumerationDecision;
 import edu.kit.dopler.model.decisions.IDecision;
 import edu.kit.dopler.model.decisions.NumberDecision;
-import edu.kit.dopler.model.expressions.DoubleLiteralExpression;
-import edu.kit.dopler.model.expressions.Equals;
-import edu.kit.dopler.model.expressions.OR;
 import java.io.FileWriter;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.*;
+import java.util.stream.Collectors;
 
 public class DoplerModelWriter {
 
@@ -122,7 +121,8 @@ public class DoplerModelWriter {
                 return "false | true";
             }
             case NUMBER -> {
-                return createNumberRangeString((NumberDecision) decision);
+                return ((NumberDecision) decision)
+                        .getRanges().stream().map(NumberRange::toString).collect(Collectors.joining(" | "));
             }
             case ENUM -> {
                 EnumerationDecision enumDecision = (EnumerationDecision) decision;
@@ -136,22 +136,5 @@ public class DoplerModelWriter {
                 return "";
             }
         }
-    }
-
-    /** The parser stores a range as two conditions, one for the lower and one for the upper limit. */
-    private String createNumberRangeString(NumberDecision decision) {
-        List<Double> limits = decision.getValidityConditions().stream()
-                .filter(OR.class::isInstance)
-                .map(condition -> ((OR) condition).getRightExpression())
-                .filter(Equals.class::isInstance)
-                .map(equals -> ((Equals) equals).getLeftExpression())
-                .filter(DoubleLiteralExpression.class::isInstance)
-                .map(limit -> ((DoubleLiteralExpression) limit).getLiteral())
-                .toList();
-        List<String> ranges = new ArrayList<>();
-        for (int i = 0; i + 1 < limits.size(); i += 2) {
-            ranges.add(limits.get(i) + " - " + limits.get(i + 1));
-        }
-        return String.join(" | ", ranges);
     }
 }

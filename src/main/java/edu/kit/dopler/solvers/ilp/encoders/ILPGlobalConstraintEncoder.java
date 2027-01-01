@@ -15,6 +15,7 @@ import com.google.ortools.linearsolver.MPSolver;
 import com.google.ortools.linearsolver.MPVariable;
 import edu.kit.dopler.model.Dopler;
 import edu.kit.dopler.model.basic.EnumerationLiteral;
+import edu.kit.dopler.model.basic.NumberRange;
 import edu.kit.dopler.model.decisions.Decision;
 import edu.kit.dopler.model.decisions.EnumerationDecision;
 import edu.kit.dopler.model.decisions.IDecision;
@@ -52,11 +53,10 @@ public final class ILPGlobalConstraintEncoder extends AbstractGlobalConstraintEn
                     // of an untaken decision must stay inside the bounds.
                     double lb = -MPSolver.infinity();
                     double ub = MPSolver.infinity();
-                    Optional<NumberRangeAnalysis.NumberRange> range =
-                            NumberRangeAnalysis.rangeOf((NumberDecision) decision);
+                    Optional<NumberRange> range = NumberRangeAnalysis.rangeOf((NumberDecision) decision);
                     if (range.isPresent()) {
-                        lb = Math.min(range.get().lower().doubleValue(), 0.0);
-                        ub = Math.max(range.get().upper().doubleValue(), 0.0);
+                        lb = Math.min(range.get().lower(), 0.0);
+                        ub = Math.max(range.get().upper(), 0.0);
                     }
                     ctx.createCoreNumVar(baseName + ILPConstants.VALUE_SUFFIX, lb, ub, false);
                 }
