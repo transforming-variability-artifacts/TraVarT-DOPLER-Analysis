@@ -63,44 +63,35 @@ public class DoplerDecisionCreator extends DecisionParserBase {
         String question = rawText(row.question);
         String type = row.type == null ? "" : row.type.getText();
 
-        IDecision<?> decision =
-                switch (type) {
-                    case "Boolean" ->
-                        new BooleanDecision(
-                                id, question, "", new BooleanLiteralExpression(true), new LinkedHashSet<>());
-                    case "Double", "Number" ->
-                        new NumberDecision(
-                                id,
-                                question,
-                                "",
-                                new BooleanLiteralExpression(true),
-                                new LinkedHashSet<>(),
-                                new LinkedHashSet<>());
-                    case "String" ->
-                        new StringDecision(
-                                id,
-                                question,
-                                "",
-                                new BooleanLiteralExpression(true),
-                                new LinkedHashSet<>(),
-                                new LinkedHashSet<>());
-                    case "Enumeration" ->
-                        new EnumerationDecision(
-                                id,
-                                question,
-                                "",
-                                new BooleanLiteralExpression(true),
-                                new LinkedHashSet<>(),
-                                null,
-                                1,
-                                1);
-                    default ->
-                        throw error(
-                                row.type != null ? row.type : row.origin,
-                                "decision '%s' has %s; expected Boolean, Double, Number, String or Enumeration",
-                                id,
-                                type.isEmpty() ? "no type" : "unknown type '" + type + "'");
-                };
+        IDecision<?> decision = switch (type) {
+            case "Boolean" ->
+                new BooleanDecision(id, question, "", new BooleanLiteralExpression(true), new LinkedHashSet<>());
+            case "Double", "Number" ->
+                new NumberDecision(
+                        id,
+                        question,
+                        "",
+                        new BooleanLiteralExpression(true),
+                        new LinkedHashSet<>(),
+                        new LinkedHashSet<>());
+            case "String" ->
+                new StringDecision(
+                        id,
+                        question,
+                        "",
+                        new BooleanLiteralExpression(true),
+                        new LinkedHashSet<>(),
+                        new LinkedHashSet<>());
+            case "Enumeration" ->
+                new EnumerationDecision(
+                        id, question, "", new BooleanLiteralExpression(true), new LinkedHashSet<>(), null, 1, 1);
+            default ->
+                throw error(
+                        row.type != null ? row.type : row.origin,
+                        "decision '%s' has %s; expected Boolean, Double, Number, String or Enumeration",
+                        id,
+                        type.isEmpty() ? "no type" : "unknown type '" + type + "'");
+        };
 
         if (decision instanceof EnumerationDecision enumerationDecision) {
             setEnumeration(row, enumerationDecision);

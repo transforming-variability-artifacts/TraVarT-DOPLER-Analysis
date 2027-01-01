@@ -51,13 +51,12 @@ public final class SMTGlobalConstraintEncoder extends AbstractGlobalConstraintEn
                     smtContext.putVar(litName, bfm.makeVariable(litName));
                 }
             } else {
-                FormulaType<?> sort =
-                        switch (decision.getDecisionType()) {
-                            case BOOLEAN -> FormulaType.BooleanType;
-                            case NUMBER -> FormulaType.RationalType;
-                            case STRING -> FormulaType.StringType;
-                            case ENUM -> throw new IllegalStateException("Should not be called for type ENUM");
-                        };
+                FormulaType<?> sort = switch (decision.getDecisionType()) {
+                    case BOOLEAN -> FormulaType.BooleanType;
+                    case NUMBER -> FormulaType.RationalType;
+                    case STRING -> FormulaType.StringType;
+                    case ENUM -> throw new IllegalStateException("Should not be called for type ENUM");
+                };
                 smtContext.putVar(
                         baseName + SMTConstants.VALUE_SUFFIX,
                         fm.makeVariable(sort, baseName + SMTConstants.VALUE_SUFFIX));
