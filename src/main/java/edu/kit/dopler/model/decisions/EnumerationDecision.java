@@ -95,8 +95,10 @@ public final class EnumerationDecision extends Decision<String> {
     @Override
     public void enforceStandardValueInCp(
             CpModel model, Map<IDecision<?>, List<IntVar>> decisionVars, Map<IDecision<?>, Literal> isTakenVars) {
-        decisionVars.get(this).forEach(var -> model.addEquality(var, model.falseLiteral())
-                .onlyEnforceIf(isTakenVars.get(this).not()));
+        decisionVars
+                .get(this)
+                .forEach(var -> model.addEquality(var, model.falseLiteral())
+                        .onlyEnforceIf(isTakenVars.get(this).not()));
     }
 
     public void setCardinality(int minCardinality, int maxCardinality) throws InvalidCardinalityException {
