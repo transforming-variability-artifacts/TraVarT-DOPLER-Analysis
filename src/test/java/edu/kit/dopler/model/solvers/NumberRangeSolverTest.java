@@ -68,7 +68,21 @@ class NumberRangeSolverTest {
         "0 - 2 | 5, 4, false",
         "5, 5, true",
         "5, 4, false",
-        "150, 150, true"
+        "150, 150, true",
+        "-5 - -2, -5, true",
+        "-5 - -2, -3.5, true",
+        "-5 - -2, -2, true",
+        "-5 - -2, -1.5, false",
+        "-5 - -2, -5.5, false",
+        "-5 - -2, 3, false",
+        "-5 - 2, 0, true",
+        "-5 - 2, 2.5, false",
+        "-300 - -200 | -3 | 1 - 4, -250, true",
+        "-300 - -200 | -3 | 1 - 4, -100, false",
+        "-300 - -200 | -3 | 1 - 4, -3, true",
+        "-300 - -200 | -3 | 1 - 4, 2, true",
+        "-3, -3, true",
+        "-3, 3, false"
     })
     void value(String range, String value, boolean isPossible) throws IOException {
         String action = "{N = " + value + ";}";
@@ -92,18 +106,27 @@ class NumberRangeSolverTest {
 
     /** The values between two ranges are not possible anyway, so they are no dead values. */
     @ParameterizedTest
-    @ValueSource(strings = {"0 - 2 | 5 - 8", "1 | 3 | 5", "0 - 5 | 2 - 8", "5"})
+    @ValueSource(
+            strings = {"0 - 2 | 5 - 8", "1 | 3 | 5", "0 - 5 | 2 - 8", "5", "-5 - -2", "-5 - -2 | 1 - 3", "-3 | -1"})
     void gapsAreNotDead(String range) throws IOException {
         assertDeadValues(List.of(), "N;N?;Double;" + range + ";;;true\n");
     }
 
     @ParameterizedTest
-    @CsvSource({"0 - 2 | 5 - 8, '(6, 8]'", "0 - 2 | 5 | 7, 7"})
+    @CsvSource({"0 - 2 | 5 - 8, '(6, 8]'", "0 - 2 | 5 | 7, 7", "-5 - -2 | 5 - 8, '(6, 8]'"})
     void deadValuesInOneRange(String range, String dead) throws IOException {
         assertDeadValues(
                 List.of(dead),
                 "A;A?;Boolean;false | true;;if (N > 6) {A = true;} if (N > 6) {A = false;};true\n" + "N;N?;Double;"
                         + range + ";;;true\n");
+    }
+
+    @Test
+    void negativeDeadValues() throws IOException {
+        assertDeadValues(
+                List.of("[-10, -6)"),
+                "A;A?;Boolean;false | true;;if (N < -6) {A = true;} if (N < -6) {A = false;};true\n"
+                        + "N;N?;Double;-10 - -5 | -2 - 3;;;true\n");
     }
 
     private void assertDeadValues(List<String> expected, String model) throws IOException {

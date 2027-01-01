@@ -265,6 +265,20 @@ public class DoplerParserBaseListener implements DoplerParserListener {
      * <p>The default implementation does nothing.</p>
      */
     @Override
+    public void enterSignedRange(DoplerParser.SignedRangeContext ctx) {}
+    /**
+     * {@inheritDoc}
+     *
+     * <p>The default implementation does nothing.</p>
+     */
+    @Override
+    public void exitSignedRange(DoplerParser.SignedRangeContext ctx) {}
+    /**
+     * {@inheritDoc}
+     *
+     * <p>The default implementation does nothing.</p>
+     */
+    @Override
     public void enterSingleLiteral(DoplerParser.SingleLiteralContext ctx) {}
     /**
      * {@inheritDoc}

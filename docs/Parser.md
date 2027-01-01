@@ -31,7 +31,7 @@ Performs two consecutive listener walks: the first constructs all decisions, and
 ## Names and Texts
 - **Names** of decisions and literals consist of letters (also `ä` or `é`), digits and `_ * # + -`, and can have several words, e.g., `Water tank`. The blanks belong to the name. In a reference to a literal, they can be left out. A name cannot start with the word `if`, `true` or `false`.
 - **Literals** can contain all other characters in the range, e.g., `CPU utilization (in %)`. A reference then needs quotes: `D.'CPU utilization (in %)'`. The writer adds them where they are necessary. Not possible are literals with a word that starts with a minus, or with digits and a minus, e.g., `1-a`, and the words `if`, `allow`, `disAllow`, `isTaken` and `getValue` alone.
-- **Ranges** of a number decision are separated by `|`, and a range can also be a single value, e.g., `0 - 2 | 5 - 8 | 10`. The value must be in one of them. Negative limits are not supported yet.
+- **Ranges** of a number decision are separated by `|`, and a range can also be a single value, e.g., `0 - 2 | 5 - 8 | 10`. The value must be in one of them. The limits can be negative, e.g., `-5 - -2`.
 - **Numbers** in rules and conditions can be negative and have an exponent, e.g., `-1.0` or `2.5E-7`.
 - **Texts** in rules, e.g., `T = 'a (b); c'`, can contain every character except a single quote and a line break.
 

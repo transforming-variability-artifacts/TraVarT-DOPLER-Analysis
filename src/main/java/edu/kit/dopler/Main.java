@@ -79,7 +79,7 @@ public class Main implements Callable<Integer> {
             names = {"--ilp-model"},
             description =
                     "ILP Model to use (Requires ILP analyzer): ${COMPLETION-CANDIDATES}. Default: ${DEFAULT-VALUE}",
-            defaultValue = "CBC")
+            defaultValue = "SCIP")
     private ILPModels ilpModel;
 
     public static void main(final String[] args) {

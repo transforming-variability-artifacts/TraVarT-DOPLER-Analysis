@@ -2,7 +2,8 @@
 
 ## OR-Tools Linear Solver
 
-The ILP encoding uses Google OR-Tools `MPSolver`.
+The ILP encoding uses Google OR-Tools `MPSolver` with the solver SCIP. CBC is also possible, but it can return wrong
+results for models with negative numbers.
 Logical expressions are modeled as linear constraints over binary (0/1) and continuous variables.
 Because linear programming cannot natively express combined logical expressions, auxiliary variables (denoted as `z`)
 are introduced to represent intermediate boolean results.

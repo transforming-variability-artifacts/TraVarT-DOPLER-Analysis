@@ -165,7 +165,14 @@ public class ParserTest {
         "1 | 3, 1.0 | 3.0",
         "0 - 2 | 5, 0.0 - 2.0 | 5.0",
         "5 - 8 | 0 - 2, 5.0 - 8.0 | 0.0 - 2.0",
-        "1.5 | 2 - 3 | 4, 1.5 | 2.0 - 3.0 | 4.0"
+        "1.5 | 2 - 3 | 4, 1.5 | 2.0 - 3.0 | 4.0",
+        "-5, -5.0",
+        "-5 - 2, -5.0 - 2.0",
+        "-5 - -2, -5.0 - -2.0",
+        "-5--2, -5.0 - -2.0",
+        "-5.5 - -2.5 | -1, -5.5 - -2.5 | -1.0",
+        "0 - 2 | -5 - -2, 0.0 - 2.0 | -5.0 - -2.0",
+        "-3 | -1 | 1, -3.0 | -1.0 | 1.0"
     })
     void numberRanges(String range, String written) throws IOException {
         Path csv = tmp.resolve("ranges.csv");
@@ -179,9 +186,21 @@ public class ParserTest {
         assertEquals(expected, Files.readString(csv));
     }
 
-    /** Negative limits are not supported yet, so they must not be read as positive ones. */
     @ParameterizedTest
-    @ValueSource(strings = {"abc", "1 - 2 - 3", "1 2", "-5", "-5 - 2", "-5 - -2", "1 | abc", "1 |"})
+    @ValueSource(
+            strings = {
+                "abc",
+                "1 - 2 - 3",
+                "1 2",
+                "--5",
+                "-5 - 2 - 3",
+                "-5 - -2 - -1",
+                "- - 5",
+                "5 -",
+                "-",
+                "1 | abc",
+                "1 |"
+            })
     void invalidNumberRange(String range) {
         assertThrows(DoplerParseException.class, () -> parse(HEADER + "N;N?;Double;" + range + ";;;true\n"));
     }

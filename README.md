@@ -35,7 +35,10 @@ To analyze a model, run the JAR file with the following command:
 
 `java -jar smt_dopler-2.0.0-all.jar -a <SMT|ILP|CP> <path to model>`.
 
-For ILP and SMT the solvers can be changed with the `--smt-solver <CVC5|Z3>` and `--ilp-model <CBC|SCIP>` arguments.
+For ILP and SMT the solvers can be changed with the `--smt-solver <CVC5|Z3>` and `--ilp-model <SCIP|CBC>` arguments.
+
+> Note: SCIP is the default for ILP. CBC can return wrong results for models with negative numbers, e.g.,
+> `if (N < -5) {...}`, because it accepts solutions that violate the constraints.
 
 ### Troubleshooting & Configuration
 

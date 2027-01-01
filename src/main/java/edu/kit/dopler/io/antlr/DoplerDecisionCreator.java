@@ -188,18 +188,32 @@ public class DoplerDecisionCreator extends DecisionParserBase {
         decision.setRanges(ranges);
     }
 
-    /** A range is {@code 0 - 5}, or a single value such as {@code 2}. */
+    /** A range is {@code -5 - 5}, or a single value such as {@code -2}. */
     private NumberRange createRange(DoplerRow row, List<TerminalNode> leafs) {
-        boolean isValue = leafs.size() == 1;
-        boolean isRange = leafs.size() == 3 && isType(leafs.get(1), DoplerLexer.MINUS);
-        if (!isValue && !isRange
-                || !isType(leafs.getFirst(), DoplerLexer.DoubleLiteralExpression)
-                || !isType(leafs.getLast(), DoplerLexer.DoubleLiteralExpression)) {
+        int lowerEnd = findNumberEnd(leafs, 0);
+        if (lowerEnd == leafs.size()) {
+            double value = parseNumber(leafs);
+            return new NumberRange(value, value);
+        }
+        if (lowerEnd < 0
+                || !isType(leafs.get(lowerEnd), DoplerLexer.MINUS)
+                || findNumberEnd(leafs, lowerEnd + 1) != leafs.size()) {
             throw error(row.range, "invalid range '%s' of '%s'", rawText(row.range), row.id);
         }
         return new NumberRange(
-                Double.parseDouble(leafs.getFirst().getText()),
-                Double.parseDouble(leafs.getLast().getText()));
+                parseNumber(leafs.subList(0, lowerEnd)), parseNumber(leafs.subList(lowerEnd + 1, leafs.size())));
+    }
+
+    /** @return The index after the number that begins at the given index, or -1 if there is no number. */
+    private int findNumberEnd(List<TerminalNode> leafs, int start) {
+        int number = start < leafs.size() && isType(leafs.get(start), DoplerLexer.MINUS) ? start + 1 : start;
+        boolean isNumber = number < leafs.size() && isType(leafs.get(number), DoplerLexer.DoubleLiteralExpression);
+        return isNumber ? number + 1 : -1;
+    }
+
+    private double parseNumber(List<TerminalNode> leafs) {
+        double number = Double.parseDouble(leafs.getLast().getText());
+        return isType(leafs.getFirst(), DoplerLexer.MINUS) ? -number : number;
     }
 
     private boolean isType(TerminalNode leaf, int type) {

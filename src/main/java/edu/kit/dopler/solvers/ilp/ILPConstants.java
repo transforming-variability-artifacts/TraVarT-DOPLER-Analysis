@@ -23,7 +23,8 @@ public final class ILPConstants {
     // Seems to at least work for all test cases
     public static final double FALLBACK_BIG_M = 10000.0;
 
-    private static ILPModels defaultModel = ILPModels.CBC;
+    // CBC (OR-Tools 9.15) returns solutions that violate the constraints when a number can be negative
+    private static ILPModels defaultModel = ILPModels.SCIP;
 
     private ILPConstants() {
         throw new IllegalStateException("Utility class can't be instantiated");

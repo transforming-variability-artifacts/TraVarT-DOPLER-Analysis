@@ -128,7 +128,12 @@ question
 // Range
 range
     : rangeItem (rangeItem)*(PIPE rangeItem (rangeItem)*)+
-    | DoubleLiteralExpression MINUS DoubleLiteralExpression
+    | signedRange
+    ;
+
+// A range with a negative upper limit, e.g. -5 - -2
+signedRange
+    : MINUS? DoubleLiteralExpression MINUS MINUS? DoubleLiteralExpression
     ;
 
 // The only literal of an enumeration, e.g. LHS/RHS. Cells are read by their column, so this is the last
@@ -140,6 +145,7 @@ singleLiteral
 rangeItem
     : IDENTIFIER
     | specialCharacter
+    | signedRange
     | expression
     | subrange
     | cardinality
