@@ -15,7 +15,7 @@
     <source.disabled>true</source.disabled>
     <checkstyle-maven-plugin.version>3.6.0</checkstyle-maven-plugin.version>
 
-    <javasmt.version>6.0.0</javasmt.version>
+    <javasmt.version>7.0.0</javasmt.version>
     <z3.version>5.4.1</z3.version>
     <cvc5.version>2026-04-08-ca862b4</cvc5.version>
     <native.libs.dir>dependencies</native.libs.dir>
